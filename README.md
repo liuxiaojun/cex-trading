@@ -1,4 +1,4 @@
-# crypto-turtle 使用说明
+# crypto-trading 使用说明
 
 基于 **CCXT + MySQL + Backtrader + APScheduler + ECharts + 飞书** 的虚拟货币量化交易系统。支持海龟交易法、双均线两套策略并行，具备多策略资金分配、合约带单跟踪、涨幅异动推送、回测可视化和 Web 报表。
 
@@ -22,9 +22,10 @@
 ```bash
 cd crypto-turtle
 pip install -r requirements.txt
-2. 配置环境变量
+```
+### 2. 配置环境变量
 复制模板并填写：
-
+```
 bash
 cp .env.example .env
 .env 内容说明：
@@ -36,7 +37,7 @@ DB_PASS=your_password
 DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_NAME=crypto
-
+```
 # Binance 现货测试网（交易必填）
 # 申请地址：https://testnet.binance.vision
 BINANCE_TEST_KEY=xxx
@@ -55,7 +56,7 @@ LARK_SECRET=xxx
 # 报表服务
 REPORT_HOST=0.0.0.0
 REPORT_PORT=5000
-3. 初始化数据库
+### 3. 初始化数据库
 bash
 # 先手动建库
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS crypto DEFAULT CHARACTER SET utf8mb4;"
@@ -72,17 +73,17 @@ trade_history	已平仓历史
 futures_orders	合约订单
 futures_funding_history	合约资金费用
 gain_alerts	涨幅异动推送记录
-4. 测试飞书连通
+### 4. 测试飞书连通
 bash
 python scripts/test_lark.py
 收到测试卡片即配置成功。
 
-5. 首次补历史 K 线
+### 5. 首次补历史 K 线
 bash
 python scripts/bootstrap_history.py
 默认补 2000 根 1m K 线，供策略和回测使用。不补历史则策略无法计算信号。
 
-三、配置说明（config.py）
+## 三、配置说明（config.py）
 交易标的
 python
 SYMBOLS = ['BTC/USDT', 'ETH/USDT', ...]   # 现货监控币种
@@ -119,7 +120,7 @@ GAIN_ALERT_COOLDOWN_MIN = 30     # 同币种 30 分钟冷却
 运行模式
 python
 SANDBOX = True   # True=测试网；实盘前改为 False 并换主网 Key
-四、启动
+## 四、启动
 启动实盘调度器
 bash
 python main.py
@@ -148,7 +149,7 @@ python main.py report
 历史订单	现货信号 / 现货成对盈亏 / 合约历史订单
 页面每 30 秒自动刷新。
 
-五、回测
+## 五、回测
 单策略回测
 bash
 # 海龟
@@ -165,7 +166,7 @@ python main.py compare BTC/USDT
 
 控制台同时打印两策略的最终权益、夏普比率、最大回撤。
 
-六、飞书通知示例
+## 六、飞书通知示例
 类型	触发时机	内容
 🚀 系统启动	调度器启动	币种数、模式
 🟢 开仓	现货买入成交	策略、币种、方向、数量、成交价、止损价、ATR、订单号
@@ -177,7 +178,7 @@ python main.py compare BTC/USDT
 ⚠️ 异常	下单/查询失败	模块名、错误信息
 飞书自定义机器人限频 20 条/分钟，涨幅推送每分钟最多 1 条汇总，安全。
 
-七、数据流
+## 七、数据流
 text
 CCXT ──► ohlcv_1m ──► strategies/ ──► trade_signals
                                             │
@@ -193,7 +194,8 @@ CCXT ──► ohlcv_1m ──► strategies/ ──► trade_signals
 
 合约带单账户 ──► futures_tracker ──► futures_orders / futures_funding_history
 U 本位合约公共接口 ──► gain_alert ──► gain_alerts + 飞书推送
-八、新增策略步骤
+
+## 八、新增策略步骤
 在 strategies/ 下新建 my_strategy.py，实现：
 
 python
@@ -209,7 +211,7 @@ STRATEGY_SIGNAL_FUNCS['my_strategy'] = my_signal
 
 main.py 无需改动，调度器自动注册。
 
-九、安全须知
+## 九、安全须知
 默认测试网：SANDBOX = True，实盘前务必小额验证一天。
 
 API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名单。
