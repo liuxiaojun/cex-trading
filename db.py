@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from sqlalchemy import create_engine, text
 import config
 
@@ -10,6 +12,12 @@ engine = create_engine(
     # TIMESTAMP 列会被 MySQL 按服务器时区二次换算，读回差 8 小时
     connect_args={'init_command': "SET time_zone='+00:00'"},
 )
+
+
+def utcnow():
+    """当前 UTC 时间（naive），全项目统一用它取"现在"""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
 
 DDL = [
     """CREATE TABLE IF NOT EXISTS ohlcv_1m (

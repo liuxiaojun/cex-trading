@@ -59,11 +59,6 @@ def _looks_unset(value):
 
 
 # ---------- 基础设施 ----------
-def utcnow():
-    """当前 UTC 时间（naive），与库内其他时间字段保持一致"""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
-
-
 def _num(value):
     try:
         return float(value or 0)

@@ -308,7 +308,14 @@ API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名
 | 资金归集一直 `failed`，报 permission / -1002 之类 | Key 没有「允许划转」权限 | 去币安 API 管理里勾选 Universal Transfer；带单 Key 可能无法开启 |
 | 资金归集一直 `dry_run` | `TRANSFER_DRY_RUN` 仍是 True | 确认无误后改为 False |
 | 飞书返回 `code 19001 token invalid` | Webhook 地址不对或机器人已移除 | 重新复制群机器人 Webhook，用 `python scripts/test_lark.py` 验证 |
-| 报表明细时间差 8 小时 | 库内时间统一存 UTC | 属预期行为；`DATE()` 分组按 UTC 自然日切分 |
+| 所有时间显示比北京时间早 8 小时 | 全链路统一 UTC+0 | 预期行为；需要看北京时间请自行 +8 |
 
-**时间口径**：`ohlcv_1m.ts`、`positions`、`trade_history`、`futures_*` 全部存 UTC，
-调度器时区为 `Asia/Shanghai`，两者互不影响（定时任务只看秒级触发，不做时区换算）。
+**时间口径（全链路 UTC+0）**：
+
+- 数据库：连接建立时执行 `SET time_zone='+00:00'`，`NOW()`、`CURRENT_TIMESTAMP`、
+  `TIMESTAMP` 列的读写全部按 UTC，与 `DATETIME` 列口径一致
+- 代码：统一用 `db.utcnow()` 取当前时间（UTC naive），不使用本地时间
+- 调度器：`BlockingScheduler(timezone='UTC')`
+- 行情：`ohlcv_1m.ts` 来自交易所毫秒时间戳，天然 UTC
+- 通知：飞书卡片时间戳显式标注 `UTC`
+- 报表：`/api/pnl_summary?days=N` 的窗口、`DATE(ts)` 的日分组均按 UTC 自然日

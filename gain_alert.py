@@ -1,8 +1,8 @@
 import ccxt
-from datetime import datetime, timedelta
+from datetime import timedelta
 from sqlalchemy import text
 import config
-from db import engine
+from db import engine, utcnow
 from lark_notify import notify_gain_alert, notify_error
 
 # U 本位合约公共接口（无需 API Key）
@@ -49,7 +49,7 @@ def _recent_alerted(symbol, minutes):
             WHERE symbol=:s AND alerted_at >= :since
             LIMIT 1
         """), {'s': symbol,
-               'since': datetime.utcnow() - timedelta(minutes=minutes)}).fetchone()
+               'since': utcnow() - timedelta(minutes=minutes)}).fetchone()
     return row is not None
 
 
@@ -60,7 +60,7 @@ def _save_alert(symbol, price, change_pct, volume, quote_volume):
                 (symbol, price, change_pct, volume_24h, quote_volume_24h, alerted_at)
             VALUES (:s, :p, :c, :v, :qv, :ts)
         """), {'s': symbol, 'p': price, 'c': change_pct,
-               'v': volume, 'qv': quote_volume, 'ts': datetime.utcnow()})
+               'v': volume, 'qv': quote_volume, 'ts': utcnow()})
 
 
 def scan_gainers():

@@ -30,12 +30,13 @@ def save_df(df):
 
 def job_fetch_all():
     now = pd.Timestamp.now(tz='UTC').tz_localize(None)
+    stamp = now.strftime('%H:%M:%S')
     for symbol in config.SYMBOLS:
         try:
             df = fetch_ohlcv(symbol)
             df = df[df['ts'] < now.floor('min')]
             n = save_df(df)
             latest = df['close'].iloc[-1] if not df.empty else 'N/A'
-            print(f'[{pd.Timestamp.now():%H:%M:%S}] {symbol:10s} 写入 {n:3d} 行，最新 {latest}')
+            print(f'[{stamp} UTC] {symbol:10s} 写入 {n:3d} 行，最新 {latest}')
         except Exception as e:
-            print(f'[{pd.Timestamp.now():%H:%M:%S}] {symbol:10s} 失败: {e}')
+            print(f'[{stamp} UTC] {symbol:10s} 失败: {e}')

@@ -39,7 +39,7 @@ def preflight():
 
 def build_scheduler():
     """按 config 装配定时任务，不启动。抽出来便于离线检查任务表。"""
-    scheduler = BlockingScheduler(timezone='Asia/Shanghai')
+    scheduler = BlockingScheduler(timezone='UTC')
 
     # 1. 每分钟拉 K 线
     scheduler.add_job(job_fetch_all, CronTrigger(second=0),

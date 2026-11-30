@@ -1,4 +1,5 @@
 import os, time, hmac, hashlib, base64, requests
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 load_dotenv()
 
@@ -22,7 +23,7 @@ def send_lark(title: str, content: str, color: str = 'blue'):
                 {'tag': 'div', 'text': {'tag': 'lark_md', 'content': content}},
                 {'tag': 'hr'},
                 {'tag': 'note', 'elements': [
-                    {'tag': 'plain_text', 'content': f'🕐 {time.strftime("%Y-%m-%d %H:%M:%S")}'}
+                    {'tag': 'plain_text', 'content': f'🕐 {datetime.now(timezone.utc):%Y-%m-%d %H:%M:%S} UTC'}
                 ]},
             ],
         },

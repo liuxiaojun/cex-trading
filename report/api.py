@@ -1,14 +1,9 @@
 from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy import text
-from datetime import datetime, timedelta, timezone
-from db import engine
+from datetime import timedelta
+from db import engine, utcnow
 
 bp = Blueprint('report', __name__)
-
-
-def utcnow():
-    """库内时间统一为 UTC naive，报表查询用同一口径"""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 @bp.route('/')
