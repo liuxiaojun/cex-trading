@@ -88,15 +88,16 @@ mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS crypto DEFAULT CHARACTER SET 
 
 再建表
 python -c "from db import init_db; init_db()"
-建表结果（7 张）：
+建表结果（8 张）：
 ```
 表	用途
 ohlcv_1m	1 分钟 K 线
 trade_signals	策略信号
-positions	当前持仓
-trade_history	已平仓历史
+positions	当前持仓（现货下单下线后不再写入）
+trade_history	已平仓历史（同上）
 futures_orders	合约订单
-futures_funding_history	合约资金费用
+futures_funding_history	合约资金费用 / 已实现盈亏流水
+asset_transfers	资金归集台账
 gain_alerts	涨幅异动推送记录
 ### 5. 测试飞书连通
 ```
