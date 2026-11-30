@@ -1,0 +1,10 @@
+ccxt
+backtrader
+APScheduler
+pymysql
+sqlalchemy
+pandas
+numpy
+requests
+python-dotenv
+pyecharts
