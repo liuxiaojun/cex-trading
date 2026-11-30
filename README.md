@@ -1,6 +1,6 @@
 # crypto-trading 使用说明
 
-基于 **CCXT + MySQL + Backtrader + APScheduler + ECharts + 飞书** 的虚拟货币量化系统。支持海龟交易法、双均线两套策略并行扫描，具备合约带单跟踪、涨幅异动推送、回测可视化和 Web 报表。
+基于 **CCXT + MySQL + Backtrader + APScheduler + ECharts + 飞书** 的虚拟货币量化系统。支持海龟交易法、双均线、网格三套策略并行扫描，具备合约带单跟踪、涨幅异动推送、回测可视化和 Web 报表。
 
 > **现货下单已移除**：`live_trader.py`（下单/持仓/止损）与 `allocator.py`（现货资金分配）已删除，`trade_signals` 里的信号只入库、不再执行。策略扫描、回测、报表与合约跟踪均保留。
 
@@ -134,6 +134,12 @@ MA_SLOW = 30
 MA_POSITION_PCT = 0.10   # 固定 10% 仓位
 MA_STOP_PCT = 0.03       # 固定 3% 止损
 
+网格参数
+GRID_ANCHOR_PERIOD = 240   # 锚点均线周期，1m 下约 4 小时
+GRID_STEP_PCT = 0.005      # 网格间距 0.5%
+GRID_MAX_LEVELS = 10       # 锚点下方最多买几格
+GRID_POSITION_PCT = 0.05   # 每格投入占总资金比例
+
 资金分配（现货下单下线后已无消费方，保留配置以便恢复）
 STRATEGY_WEIGHTS = {'turtle': 0.60, 'ma_cross': 0.40}
 CASH_BUFFER_PCT = 0.10          # 保留 10% 现金
@@ -143,6 +149,13 @@ MAX_TOTAL_EXPOSURE_PCT = 0.90   # 总仓位上限 90%
 FUTURES_ENABLED = True
 FUTURES_SYMBOLS = ['BTC/USDT', 'ETH/USDT']
 FUTURES_SANDBOX = False   # 带单 Key 只支持主网，别跟着 SANDBOX 一起切
+
+带单账户资金归集
+TRANSFER_ENABLED = True
+TRANSFER_KEEP_USDT = 10000.0   # 合约账户保留额度，超出部分转出
+TRANSFER_MIN_AMOUNT = 10.0     # 小于该金额不划转
+TRANSFER_INTERVAL = 300        # 检查间隔（秒）
+TRANSFER_DRY_RUN = True        # ⚠️ 干跑开关，False 才真正划转
 
 涨幅推送
 GAIN_ALERT_ENABLED = True
@@ -162,6 +175,8 @@ python main.py
 每分钟 :00	拉取 12 币种 1m K 线入库
 每分钟 :05	海龟信号扫描（写入 trade_signals，不执行）
 每分钟 :07	双均线信号扫描（写入 trade_signals，不执行）
+每分钟 :09	网格信号扫描（写入 trade_signals，不执行）
+每 5 分钟	带单账户余额检查，超额度自动划转到资金账户
 每 15 秒	合约未成交订单状态刷新
 每 30 秒	合约挂单 + 资金费用同步
 每 60 秒	U 本位合约 24h 涨幅 > 100% 推送
@@ -185,7 +200,14 @@ python main.py backtest BTC/USDT turtle
 
 ### 双均线
 python main.py backtest BTC/USDT ma_cross
+
+### 网格
+python main.py backtest BTC/USDT grid
 输出：output/backtest.html（K 线 + 买卖点 + 成交量）
+
+> 网格规则：以 `GRID_ANCHOR_PERIOD` 均线为锚点，按 `GRID_STEP_PCT` 分层；
+> 价格下穿一层买一格、上穿一层卖一格，锚点下方最多买 `GRID_MAX_LEVELS` 格。
+> 注意：输出文件是固定路径，连续跑多个币种会互相覆盖。
 
 双策略对比回测
 python main.py compare BTC/USDT
@@ -199,6 +221,7 @@ python main.py compare BTC/USDT
 🛑 系统停止	Ctrl+C 退出	调度器已退出.  
 📥 合约订单	挂单/成交状态变化	币种、订单号、方向、状态、已成交、均价、手续费、已实现盈亏.  
 💰 资金费用	同步到新记录	币种、金额、时间.  
+💰 资金归集	余额超保留额度	可用余额、转出金额、划转单号（干跑/成功各一种卡片）.  
 🚀 涨幅异动	24h 涨幅 > 100%	币种列表、涨幅、最新价、24h 成交额.  
 ⚠️ 异常	查询失败	模块名、错误信息.  
 飞书自定义机器人限频 20 条/分钟，涨幅推送每分钟最多 1 条汇总，安全。   
@@ -216,6 +239,7 @@ CCXT ──► ohlcv_1m
         report/api ──► Web 报表
 
 合约带单账户 ──► futures_tracker ──► futures_orders / futures_funding_history
+             └──► treasury ──► asset_transfers（超额度自动划转到资金账户）
 U 本位合约公共接口 ──► gain_alert ──► gain_alerts + 飞书推送
 ```
 ## 八、新增策略步骤
@@ -234,7 +258,29 @@ STRATEGY_SIGNAL_FUNCS['my_strategy'] = my_signal
 
 main.py 无需改动，调度器自动注册。
 
-## 九、安全须知
+## 九、带单账户资金归集
+
+带单账户（U 本位合约钱包）的**可用余额**超过 `TRANSFER_KEEP_USDT` 时，
+自动把超出部分划转到**资金账户（Funding）**，合约账户始终保留该额度。
+
+```
+每次检查：可用余额 = free.USDT（不含已占用保证金）
+超出部分 = 可用余额 − TRANSFER_KEEP_USDT
+转出金额 = 向下取整到两位小数，需 ≥ TRANSFER_MIN_AMOUNT
+调用：transfer('USDT', 金额, 'linear', 'funding', {'type': 'UMFUTURE_FUNDING'})
+```
+
+几点必须知道：
+
+- **默认干跑**：`TRANSFER_DRY_RUN = True` 只写台账 + 推飞书，不动钱。
+  核对过余额、权限、日志后，改成 `False` 才会真正划转。
+- **只动可用余额**：已占用保证金不碰，避免有持仓时把保证金划走触发风险。
+- **台账**：每次判定（含跳过原因外的实际动作）都写入 `asset_transfers` 表，含
+  `dry_run` / `success` / `failed` 三种状态和划转单号 `tranId`。
+- **API 权限**：Key 必须开启「允许划转 / Universal Transfer」，且合约账户未限制提现。
+  带单账户从带单界面创建的 Key 往往没有划转权限，会返回权限错误并落到 `failed` 台账。
+
+## 十、安全须知
 默认测试网：SANDBOX = True，实盘前务必小额验证一天。
 
 API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名单。
@@ -249,7 +295,7 @@ API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名
 
 合约带单只读：带单账户 Key 通常不支持 API 下单，本系统只做订单/资金费用同步，不程序化交易带单账户。
 
-## 十、常见问题排查
+## 十一、常见问题排查
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -258,6 +304,8 @@ API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名
 | `SSLError: EOF occurred in violation of protocol` / `NetworkError` | 境内直连币安被重置 | 按第二章第 3 节设置 `HTTPS_PROXY` 后重启 |
 | `API-key format invalid` | `.env` 里还是 `xxx` 占位符 | 换成测试网真实 Key；合约同步会自动跳过未配置的占位符 |
 | 回测结束资金恒等于起始资金、回撤 0 | 仓位超过账户现金，订单被 Margin 拒绝 | 已修：海龟回测加入 `max_position_pct` 上限 |
+| 资金归集一直 `failed`，报 permission / -1002 之类 | Key 没有「允许划转」权限 | 去币安 API 管理里勾选 Universal Transfer；带单 Key 可能无法开启 |
+| 资金归集一直 `dry_run` | `TRANSFER_DRY_RUN` 仍是 True | 确认无误后改为 False |
 | 飞书返回 `code 19001 token invalid` | Webhook 地址不对或机器人已移除 | 重新复制群机器人 Webhook，用 `python scripts/test_lark.py` 验证 |
 | 报表明细时间差 8 小时 | 库内时间统一存 UTC | 属预期行为；`DATE()` 分组按 UTC 自然日切分 |
 

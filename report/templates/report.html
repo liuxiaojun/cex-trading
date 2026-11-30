@@ -25,6 +25,7 @@
   .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
   .tag.turtle { background: #e8f5e9; color: #2e7d32; }
   .tag.ma_cross { background: #e3f2fd; color: #1565c0; }
+  .tag.grid { background: #f3e5f5; color: #6a1b9a; }
   .tag.long { background: #e8f5e9; color: #2e7d32; }
   .tag.buy { background: #e8f5e9; color: #2e7d32; }
   .tag.sell { background: #ffebee; color: #c62828; }
@@ -132,7 +133,8 @@
 <script>
 const fmt = (n, d=2) => (n == null || isNaN(n)) ? '--' : Number(n).toFixed(d);
 const cls = n => n > 0 ? 'green' : (n < 0 ? 'red' : '');
-const tagStrategy = s => `<span class="tag ${s}">${s === 'turtle' ? '🐢 海龟' : '📈 双均线'}</span>`;
+const STRATEGY_LABEL = { turtle: '🐢 海龟', ma_cross: '📈 双均线', grid: '🔲 网格' };
+const tagStrategy = s => `<span class="tag ${s}">${STRATEGY_LABEL[s] || s}</span>`;
 const tagSide = s => `<span class="tag ${s === 'LONG' || s === 'buy' ? 'buy' : 'sell'}">${s}</span>`;
 
 function switchTab(t, btn) {
@@ -257,7 +259,7 @@ async function loadPnl() {
     const map = {};
     d.daily.filter(x => x.strategy === st).forEach(x => map[x.day] = Number(x.pnl));
     return {
-      name: st === 'turtle' ? '🐢 海龟' : '📈 双均线',
+      name: STRATEGY_LABEL[st] || st,
       type: 'line',
       smooth: true,
       data: days.map(day => map[day] ?? 0),

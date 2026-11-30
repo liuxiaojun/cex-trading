@@ -20,7 +20,7 @@ TIMEFRAME = '1m'
 LIMIT = 50
 
 # ---- 策略开关 ----
-ENABLED_STRATEGIES = ['turtle', 'ma_cross']
+ENABLED_STRATEGIES = ['turtle', 'ma_cross', 'grid']
 
 # ---- 海龟参数 ----
 ENTRY_PERIOD = 20
@@ -36,7 +36,15 @@ MA_SLOW = 30
 MA_POSITION_PCT = 0.10
 MA_STOP_PCT = 0.03
 
+# ---- 网格参数 ----
+GRID_ANCHOR_PERIOD = 240     # 锚点均线周期，1m 下约 4 小时
+GRID_STEP_PCT = 0.005        # 网格间距 0.5%
+GRID_MAX_LEVELS = 10         # 锚点下方最多买几格（防止单边下跌无限补仓）
+GRID_POSITION_PCT = 0.05     # 每格投入占总资金比例（回测与仓位计算用）
+
 # ---- 多策略资金分配 ----
+# 注意：资金分配器 allocator.py 已随现货下单一起删除，这里只剩配置留档，
+# 网格策略也未纳入权重（合计仍须 ≤ 100%）。恢复资金分配时记得给 grid 配权重。
 STRATEGY_WEIGHTS = {
     'turtle':   0.60,
     'ma_cross': 0.40,
@@ -49,6 +57,15 @@ FUTURES_ENABLED = True
 FUTURES_SYMBOLS = ['BTC/USDT', 'ETH/USDT']
 FUTURES_IS_LEAD_TRADER = True
 FUTURES_SANDBOX = False   # 带单账户 Key 仅支持主网，测试网需自行改 True
+
+# ---- 带单账户资金归集 ----
+TRANSFER_ENABLED = True
+TRANSFER_ASSET = 'USDT'
+TRANSFER_KEEP_USDT = 10000.0   # 合约账户保留额度，可用余额超出部分转出
+TRANSFER_MIN_AMOUNT = 10.0     # 小于该金额不划转，避免碎钱反复调接口
+TRANSFER_INTERVAL = 300        # 余额检查间隔（秒）
+# ⚠️ 默认干跑：只记录 + 推送不真转账。核对过日志与权限后再改 False。
+TRANSFER_DRY_RUN = True
 
 # ---- 涨幅异动推送 ----
 GAIN_ALERT_ENABLED = True

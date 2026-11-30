@@ -8,6 +8,7 @@ from data_fetcher import job_fetch_all, exchange
 from strategies import STRATEGY_SCANNERS
 from futures_tracker import job_sync_futures, job_sync_single_orders
 from gain_alert import scan_gainers
+from treasury import job_sweep
 from lark_notify import send_lark
 
 
@@ -60,7 +61,12 @@ def build_scheduler():
         scheduler.add_job(job_sync_single_orders, IntervalTrigger(seconds=15),
                           id='futures_open_orders', max_instances=1, coalesce=True)
 
-    # 4. U 本位合约涨幅异动推送，每分钟一次
+    # 4. 带单账户资金归集
+    if config.TRANSFER_ENABLED:
+        scheduler.add_job(job_sweep, IntervalTrigger(seconds=config.TRANSFER_INTERVAL),
+                          id='treasury_sweep', max_instances=1, coalesce=True)
+
+    # 5. U 本位合约涨幅异动推送，每分钟一次
     if config.GAIN_ALERT_ENABLED:
         scheduler.add_job(scan_gainers,
                           IntervalTrigger(seconds=config.GAIN_ALERT_INTERVAL),
@@ -85,7 +91,7 @@ def run_backtest(symbol='BTC/USDT', limit=5000, strategy='turtle',
     from sqlalchemy import text
     from db import engine
     from backtest import (BacktestingEngine, TurtleStrategy, MaCrossStrategy,
-                          render_backtest_chart)
+                          GridStrategy, render_backtest_chart)
 
     sql = text("""SELECT ts,open,high,low,close,volume FROM ohlcv_1m
                   WHERE symbol=:s ORDER BY ts ASC LIMIT :n""")
@@ -105,6 +111,12 @@ def run_backtest(symbol='BTC/USDT', limit=5000, strategy='turtle',
                          entry_period=config.ENTRY_PERIOD,
                          exit_period=config.EXIT_PERIOD,
                          atr_stop=config.ATR_STOP)
+    elif strategy == 'grid':
+        eng.add_strategy(GridStrategy,
+                         anchor_period=config.GRID_ANCHOR_PERIOD,
+                         step_pct=config.GRID_STEP_PCT,
+                         max_levels=config.GRID_MAX_LEVELS,
+                         position_pct=config.GRID_POSITION_PCT)
     else:
         eng.add_strategy(MaCrossStrategy,
                          fast=config.MA_FAST, slow=config.MA_SLOW,

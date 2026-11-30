@@ -111,6 +111,20 @@ DDL = [
         UNIQUE KEY uk_income (symbol, trade_id, income_type, ts)
     ) ENGINE=InnoDB""",
 
+    """CREATE TABLE IF NOT EXISTS asset_transfers (
+        id BIGINT AUTO_INCREMENT PRIMARY KEY,
+        asset VARCHAR(10) NOT NULL,
+        amount DECIMAL(20,8) NOT NULL,
+        from_account VARCHAR(20) NOT NULL,
+        to_account VARCHAR(20) NOT NULL,
+        balance_before DECIMAL(20,8),
+        status VARCHAR(16) NOT NULL,
+        tran_id VARCHAR(64),
+        error VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_created (created_at)
+    ) ENGINE=InnoDB""",
+
     """CREATE TABLE IF NOT EXISTS gain_alerts (
         id BIGINT AUTO_INCREMENT PRIMARY KEY,
         symbol VARCHAR(30) NOT NULL,
