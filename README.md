@@ -20,28 +20,28 @@
 
 ---
 
-## 目录结构
-crypto-turtle/
-├── .env # 环境变量（不入库）
-├── .gitignore
-├── requirements.txt
-├── config.py # 全局配置
-├── db.py # MySQL 连接 + 建表
-├── lark_notify.py # 飞书推送
-├── allocator.py # 多策略资金分配
-├── indicators.py # ATR / 唐奇安 / 均线指标
-├── data_fetcher.py # CCXT 拉取 → MySQL
-├── strategy_turtle.py # 海龟信号计算
-├── strategy_ma.py # 双均线信号计算
-├── live_trader.py # 消费信号 → 下单 / 止损
-├── backtest_engine.py # Backtrader 策略与引擎
-├── backtest_chart.py # 单策略回测图
-├── backtest_compare.py # 双策略对比回测图
-├── main.py # 入口（调度器 / 回测 / 对比）
-├── scripts/
-│ ├── bootstrap_history.py # 首次补历史数据
-│ └── test_lark.py # 测试飞书连通
-└── output/ # 回测图表输出
+## 目录结构  
+crypto-turtle/  
+├── .env # 环境变量（不入库）  
+├── .gitignore  
+├── requirements.txt  
+├── config.py # 全局配置   
+├── db.py # MySQL 连接 + 建表   
+├── lark_notify.py # 飞书推送   
+├── allocator.py # 多策略资金分配   
+├── indicators.py # ATR / 唐奇安 / 均线指标   
+├── data_fetcher.py # CCXT 拉取 → MySQL   
+├── strategy_turtle.py # 海龟信号计算   
+├── strategy_ma.py # 双均线信号计算   
+├── live_trader.py # 消费信号 → 下单 / 止损   
+├── backtest_engine.py # Backtrader 策略与引擎   
+├── backtest_chart.py # 单策略回测图   
+├── backtest_compare.py # 双策略对比回测图   
+├── main.py # 入口（调度器 / 回测 / 对比）   
+├── scripts/    
+│ ├── bootstrap_history.py # 首次补历史数据   
+│ └── test_lark.py # 测试飞书连通   
+└── output/ # 回测图表输出   
 
 text
 
