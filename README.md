@@ -86,45 +86,43 @@ python scripts/bootstrap_history.py
 ## 三、配置说明（config.py）
 ```
 交易标的
-python
 SYMBOLS = ['BTC/USDT', 'ETH/USDT', ...]   # 现货监控币种
 TIMEFRAME = '1m'
 LIMIT = 50                                 # 每次拉取根数
+
 策略开关
-python
 ENABLED_STRATEGIES = ['turtle', 'ma_cross']   # 注释掉即关闭
+
 海龟参数
-python
 ENTRY_PERIOD = 20     # 入场通道周期
 EXIT_PERIOD = 10      # 出场通道周期
 ATR_PERIOD = 20
 ATR_STOP = 2.0        # 止损 = 2 × ATR
 RISK_PCT = 0.01       # 单笔风险 1%
 MAX_POSITION_PCT = 0.20
+
 双均线参数
-python
 MA_FAST = 10
 MA_SLOW = 30
 MA_POSITION_PCT = 0.10   # 固定 10% 仓位
 MA_STOP_PCT = 0.03       # 固定 3% 止损
+
 资金分配
-python
 STRATEGY_WEIGHTS = {'turtle': 0.60, 'ma_cross': 0.40}
 CASH_BUFFER_PCT = 0.10          # 保留 10% 现金
 MAX_TOTAL_EXPOSURE_PCT = 0.90   # 总仓位上限 90%
+
 涨幅推送
-python
 GAIN_ALERT_ENABLED = True
 GAIN_ALERT_THRESHOLD = 100.0     # 24h 涨幅阈值 %
 GAIN_ALERT_INTERVAL = 60         # 每 60 秒扫描
 GAIN_ALERT_COOLDOWN_MIN = 30     # 同币种 30 分钟冷却
+
 运行模式
-python
 SANDBOX = True   # True=测试网；实盘前改为 False 并换主网 Key
 ```
 ## 四、启动
 启动实盘调度器
-bash
 python main.py
 启动后自动执行：
 
@@ -140,7 +138,6 @@ python main.py
 Ctrl+C 退出，会推送飞书“系统停止”通知。
 
 启动报表 Web 服务
-bash
 python main.py report
 浏览器打开 http://localhost:5000，页面分四块：
 
@@ -153,7 +150,6 @@ python main.py report
 
 ## 五、回测
 单策略回测
-bash
 # 海龟
 python main.py backtest BTC/USDT turtle
 
@@ -162,7 +158,6 @@ python main.py backtest BTC/USDT ma_cross
 输出：output/backtest.html（K 线 + 买卖点 + 成交量）
 
 双策略对比回测
-bash
 python main.py compare BTC/USDT
 输出：output/compare.html（K 线 + 双策略买卖点 + 权益曲线对比）
 
@@ -181,7 +176,7 @@ python main.py compare BTC/USDT
 飞书自定义机器人限频 20 条/分钟，涨幅推送每分钟最多 1 条汇总，安全。
 
 ## 七、数据流
-text
+```
 CCXT ──► ohlcv_1m ──► strategies/ ──► trade_signals
                                             │
                                             ▼
@@ -196,19 +191,19 @@ CCXT ──► ohlcv_1m ──► strategies/ ──► trade_signals
 
 合约带单账户 ──► futures_tracker ──► futures_orders / futures_funding_history
 U 本位合约公共接口 ──► gain_alert ──► gain_alerts + 飞书推送
-
+```
 ## 八、新增策略步骤
 在 strategies/ 下新建 my_strategy.py，实现：
-
-python
+```
 def my_signal(symbol): ...
 def job_my_scan(): ...
+```
 在 strategies/__init__.py 注册：
-
-python
+```
 from .my_strategy import my_signal, job_my_scan
 STRATEGY_SCANNERS['my_strategy'] = job_my_scan
 STRATEGY_SIGNAL_FUNCS['my_strategy'] = my_signal
+```
 在 config.py 的 ENABLED_STRATEGIES 加入 'my_strategy'，并配置资金权重 STRATEGY_WEIGHTS。
 
 main.py 无需改动，调度器自动注册。
