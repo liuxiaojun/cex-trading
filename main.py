@@ -1,23 +1,16 @@
-def run_compare(symbol='BTC/USDT', limit=5000, out='output/compare.html'):
-    import pandas as pd
-    from sqlalchemy import text
-    from db import engine
-    from backtest_compare import compare
+from strategy_turtle import job_turtle_scan
+from strategy_ma import job_ma_scan
 
-    sql = text("""SELECT ts,open,high,low,close,volume FROM ohlcv_1m
-                  WHERE symbol=:s ORDER BY ts ASC LIMIT :n""")
-    with engine.connect() as conn:
-        df = pd.read_sql(sql, conn, params={'s': symbol, 'n': limit})
-    df['ts'] = pd.to_datetime(df['ts'])
-    df.set_index('ts', inplace=True)
-    compare(df, out)
+def main():
+    preflight()
+    scheduler = BlockingScheduler(timezone='Asia/Shanghai')
+    scheduler.add_job(job_fetch_all, CronTrigger(second=0))
 
-# 用法: python main.py compare BTC/USDT
-if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1] == 'compare':
-        sym = sys.argv[2] if len(sys.argv) > 2 else 'BTC/USDT'
-        run_compare(sym)
-    elif len(sys.argv) > 1 and sys.argv[1] == 'backtest':
-        ...
-    else:
-        main()
+    if 'turtle' in config.ENABLED_STRATEGIES:
+        scheduler.add_job(job_turtle_scan, CronTrigger(second=5))
+    if 'ma_cross' in config.ENABLED_STRATEGIES:
+        scheduler.add_job(job_ma_scan, CronTrigger(second=7))   # 错开 2 秒
+
+    scheduler.add_job(execute_pending_signals, CronTrigger(second=10))
+    scheduler.add_job(check_stops, IntervalTrigger(seconds=10))
+    ...
