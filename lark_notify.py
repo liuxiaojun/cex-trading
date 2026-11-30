@@ -68,5 +68,32 @@ def notify_stop(strategy, symbol, side, size, price, stop_price, order_id):
                f'- 止损价：`{stop_price}`\n- 订单号：`{order_id}`')
     send_lark(f'🛑 止损 {symbol} · {_tag(strategy)}', content, 'orange')
 
+def notify_futures_order(symbol, order_id, side, status, filled, average, fee, realized_pnl):
+    icon = '📥' if status in ('open', 'new') else '📤'
+    content = (f'**{icon} 合约订单更新**\n'
+               f'- 币种：**{symbol}**\n- 订单号：`{order_id}`\n'
+               f'- 方向：**{side}**\n- 状态：`{status}`\n'
+               f'- 已成交：`{filled}` @ `{average}`\n'
+               f'- 手续费：`{fee}`\n- 已实现盈亏：`{realized_pnl}`')
+    send_lark(f'{icon} 合约订单 {symbol} {status}', content, 'blue')
+
+def notify_funding(symbol, income, asset, ts):
+    icon = '💰' if income >= 0 else '💸'
+    content = (f'**{icon} 资金费用**\n'
+               f'- 币种：**{symbol}**\n- 金额：**{income:+.8f} {asset}**\n'
+               f'- 时间：`{ts}`')
+    send_lark(f'{icon} 资金费用 {symbol}', content, 'grey')
+
+def notify_gain_alert(hits, threshold):
+    lines = [f'**🚀 24h 涨幅 > {threshold:.0f}% 的 U 本位合约**\n']
+    for h in hits:
+        lines.append(
+            f'- **{h["symbol"]}**  '
+            f'涨幅 `+{h["change_pct"]:.2f}%`  '
+            f'最新价 `{h["price"]}`  '
+            f'24h成交额 `{h["quote_volume"]:,.0f} USDT`'
+        )
+    send_lark(f'🚀 合约涨幅异动（{len(hits)} 个）', '\n'.join(lines), 'red')
+
 def notify_error(tag, msg):
     send_lark(f'⚠️ 异常 {tag}', f'`{msg}`', 'red')
