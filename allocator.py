@@ -2,7 +2,7 @@ from sqlalchemy import text
 import config
 from db import engine
 
-def _positions(exchange):
+def _positions():
     with engine.connect() as conn:
         return [dict(r._mapping) for r in
                 conn.execute(text("SELECT symbol, strategy, size FROM positions")).fetchall()]
@@ -12,7 +12,7 @@ def get_total_equity(exchange):
     usdt_free = float(bal['free'].get('USDT', 0))
     usdt_used = float(bal['used'].get('USDT', 0))
     pos_value = 0.0
-    for p in _positions(exchange):
+    for p in _positions():
         try:
             last = float(exchange.fetch_ticker(p['symbol'])['last'])
             pos_value += float(p['size']) * last
@@ -22,7 +22,7 @@ def get_total_equity(exchange):
 
 def get_strategy_exposure(exchange, strategy):
     total = 0.0
-    for p in _positions(exchange):
+    for p in _positions():
         if p['strategy'] != strategy:
             continue
         try:
@@ -34,7 +34,7 @@ def get_strategy_exposure(exchange, strategy):
 
 def get_global_exposure(exchange):
     total = 0.0
-    for p in _positions(exchange):
+    for p in _positions():
         try:
             last = float(exchange.fetch_ticker(p['symbol'])['last'])
             total += float(p['size']) * last
