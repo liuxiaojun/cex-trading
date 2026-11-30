@@ -7,13 +7,22 @@ from db import engine
 from lark_notify import notify_gain_alert, notify_error
 
 # U 本位合约公共接口（无需 API Key）
+# 涨幅异动看的是真实市场，固定走主网公共行情，不跟随 SANDBOX 走测试网。
 futures_public = ccxt.binance({
     'enableRateLimit': True,
     'options': {'defaultType': 'future'},
 })
-if config.SANDBOX:
-    futures_public.set_sandbox_mode(True)
-futures_public.load_markets()
+
+_public_ready = False
+
+
+def _ensure_public():
+    """惰性加载交易规则，避免导入期发起网络请求"""
+    global _public_ready
+    if not _public_ready:
+        futures_public.load_markets()
+        _public_ready = True
+    return futures_public
 
 
 def _ensure_table():
@@ -63,7 +72,7 @@ def scan_gainers():
     _ensure_table()
 
     try:
-        tickers = futures_public.fetch_tickers()
+        tickers = _ensure_public().fetch_tickers()
     except Exception as e:
         notify_error('gain_alert', f'拉取 tickers 失败: {e}')
         return

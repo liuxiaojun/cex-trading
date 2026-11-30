@@ -15,7 +15,16 @@ from lark_notify import send_lark
 def preflight():
     """启动前校验：DB 建表、币种有效性、飞书启动通知"""
     init_db()
-    markets = exchange.load_markets()
+    try:
+        markets = exchange.load_markets()
+    except Exception as e:
+        print(f'[启动失败] 无法连接币安行情接口: {type(e).__name__}: {e}')
+        print('  排查建议：')
+        print('  1) 需要代理时先 export HTTPS_PROXY=http://127.0.0.1:7890 再启动')
+        print('  2) 检查 BINANCE_TEST_KEY/SECRET 是否为占位符')
+        print('  3) 网络恢复后重试 python main.py')
+        sys.exit(1)
+
     valid = [s for s in config.SYMBOLS if s in markets]
     missing = [s for s in config.SYMBOLS if s not in markets]
     if missing:
@@ -28,35 +37,47 @@ def preflight():
               'blue')
 
 
-def main():
-    preflight()
+def build_scheduler():
+    """按 config 装配定时任务，不启动。抽出来便于离线检查任务表。"""
     scheduler = BlockingScheduler(timezone='Asia/Shanghai')
 
     # 1. 每分钟拉 K 线
-    scheduler.add_job(job_fetch_all, CronTrigger(second=0))
+    scheduler.add_job(job_fetch_all, CronTrigger(second=0),
+                      id='fetch_ohlcv', max_instances=1, coalesce=True)
 
     # 2. 策略扫描，按开关注册，错开秒数
     second = 5
     for name in config.ENABLED_STRATEGIES:
         fn = STRATEGY_SCANNERS.get(name)
         if fn:
-            scheduler.add_job(fn, CronTrigger(second=second))
+            scheduler.add_job(fn, CronTrigger(second=second),
+                              id=f'scan_{name}', max_instances=1, coalesce=True)
             second += 2
 
     # 3. 信号执行 + 止损
-    scheduler.add_job(execute_pending_signals, CronTrigger(second=10))
-    scheduler.add_job(check_stops, IntervalTrigger(seconds=10))
+    scheduler.add_job(execute_pending_signals, CronTrigger(second=10),
+                      id='execute_signals', max_instances=1, coalesce=True)
+    scheduler.add_job(check_stops, IntervalTrigger(seconds=10),
+                      id='check_stops', max_instances=1, coalesce=True)
 
     # 4. 合约带单跟踪
     if config.FUTURES_ENABLED:
-        scheduler.add_job(job_sync_futures, IntervalTrigger(seconds=30))
-        scheduler.add_job(job_sync_single_orders, IntervalTrigger(seconds=15))
+        scheduler.add_job(job_sync_futures, IntervalTrigger(seconds=30),
+                          id='futures_full', max_instances=1, coalesce=True)
+        scheduler.add_job(job_sync_single_orders, IntervalTrigger(seconds=15),
+                          id='futures_open_orders', max_instances=1, coalesce=True)
 
     # 5. U 本位合约涨幅异动推送，每分钟一次
     if config.GAIN_ALERT_ENABLED:
         scheduler.add_job(scan_gainers,
-                          IntervalTrigger(seconds=config.GAIN_ALERT_INTERVAL))
+                          IntervalTrigger(seconds=config.GAIN_ALERT_INTERVAL),
+                          id='gain_alert', max_instances=1, coalesce=True)
+    return scheduler
 
+
+def main():
+    preflight()
+    scheduler = build_scheduler()
     try:
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):
@@ -77,6 +98,10 @@ def run_backtest(symbol='BTC/USDT', limit=5000, strategy='turtle',
                   WHERE symbol=:s ORDER BY ts ASC LIMIT :n""")
     with engine.connect() as conn:
         df = pd.read_sql(sql, conn, params={'s': symbol, 'n': limit})
+    if df.empty:
+        print(f'[回测] {symbol} 没有 K 线数据，先补历史：'
+              f'python scripts/bootstrap_history.py --symbols {symbol}')
+        return
     df['ts'] = pd.to_datetime(df['ts'])
     df.set_index('ts', inplace=True)
 
@@ -106,6 +131,10 @@ def run_compare(symbol='BTC/USDT', limit=5000, out='output/compare.html'):
                   WHERE symbol=:s ORDER BY ts ASC LIMIT :n""")
     with engine.connect() as conn:
         df = pd.read_sql(sql, conn, params={'s': symbol, 'n': limit})
+    if df.empty:
+        print(f'[回测] {symbol} 没有 K 线数据，先补历史：'
+              f'python scripts/bootstrap_history.py --symbols {symbol}')
+        return
     df['ts'] = pd.to_datetime(df['ts'])
     df.set_index('ts', inplace=True)
     compare(df, out)

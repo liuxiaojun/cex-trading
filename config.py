@@ -48,6 +48,7 @@ MAX_TOTAL_EXPOSURE_PCT = 0.90
 FUTURES_ENABLED = True
 FUTURES_SYMBOLS = ['BTC/USDT', 'ETH/USDT']
 FUTURES_IS_LEAD_TRADER = True
+FUTURES_SANDBOX = False   # 带单账户 Key 仅支持主网，测试网需自行改 True
 
 # ---- 涨幅异动推送 ----
 GAIN_ALERT_ENABLED = True
@@ -64,5 +65,8 @@ LOG_LEVEL = 'INFO'
 REPORT_HOST = os.getenv('REPORT_HOST', '0.0.0.0')
 REPORT_PORT = int(os.getenv('REPORT_PORT', '5000'))
 
-assert sum(STRATEGY_WEIGHTS.values()) <= 1.0 - CASH_BUFFER_PCT + 1e-9, \
-    'STRATEGY_WEIGHTS 之和超过可用资金上限'
+# 权重是策略之间的相对配额，合计不得超过 100%；
+# 10% 现金缓冲由 allocator.clamp_amount 在每次下单前独立扣减，
+# 不参与这里的校验，否则 0.60+0.40 的默认配置会被误判为非法。
+assert sum(STRATEGY_WEIGHTS.values()) <= 1.0 + 1e-9, \
+    'STRATEGY_WEIGHTS 之和超过 100%'

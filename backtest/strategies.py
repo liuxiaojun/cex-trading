@@ -15,6 +15,7 @@ class TurtleStrategy(bt.Strategy):
         atr_period=20,
         risk_pct=0.01,
         atr_stop=2.0,
+        max_position_pct=0.20,
         allow_short=False,
     )
 
@@ -51,10 +52,18 @@ class TurtleStrategy(bt.Strategy):
                     self.log(f'平多 @ {price:.2f}')
 
     def _calc_size(self, atr):
+        """风险定仓 + 单笔仓位上限双重约束。
+
+        只按 risk/ATR 计算会算出超过账户现金的仓位，买单被回测引擎以
+        Margin 拒单，于是整段回测一笔都不成交、收益恒为 0。
+        """
         if atr <= 0:
             return 0
+        price = self.data.close[0]
         risk = self.broker.getvalue() * self.p.risk_pct
-        return round(risk / (self.p.atr_stop * atr), 6)
+        risk_size = risk / (self.p.atr_stop * atr)
+        cap_size = self.broker.getvalue() * self.p.max_position_pct / price
+        return round(min(risk_size, cap_size), 6)
 
     def notify_order(self, order):
         if order.status == order.Completed:

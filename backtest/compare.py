@@ -2,6 +2,7 @@ import backtrader as bt
 import json
 import os
 import config
+from backtest.engine import SHARPE_KWARGS
 from backtest.strategies import TurtleStrategy, MaCrossStrategy
 
 
@@ -25,11 +26,12 @@ def run_single(df, strategy_cls, **params):
     cerebro = bt.Cerebro()
     cerebro.broker.setcash(10000)
     cerebro.broker.setcommission(commission=0.001)
-    cerebro.adddata(bt.feeds.PandasData(dataname=df))
+    cerebro.adddata(bt.feeds.PandasData(
+        dataname=df, timeframe=bt.TimeFrame.Minutes))
     cerebro.addstrategy(strategy_cls, **params)
     cerebro.addanalyzer(EquityRecorder, _name='equity')
     cerebro.addanalyzer(bt.analyzers.DrawDown, _name='dd')
-    cerebro.addanalyzer(bt.analyzers.SharpeRatio, _name='sharpe')
+    cerebro.addanalyzer(bt.analyzers.SharpeRatio, _name='sharpe', **SHARPE_KWARGS)
 
     strat = cerebro.run()[0]
     eq = strat.analyzers.equity.get_analysis()

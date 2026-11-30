@@ -1,9 +1,14 @@
 from flask import Blueprint, jsonify, render_template, request
 from sqlalchemy import text
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from db import engine
 
 bp = Blueprint('report', __name__)
+
+
+def utcnow():
+    """库内时间统一为 UTC naive，报表查询用同一口径"""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 @bp.route('/')
@@ -63,7 +68,7 @@ def api_history_orders():
     limit = int(request.args.get('limit', 100))
     with engine.connect() as conn:
         sig_rows = conn.execute(text("""
-            SELECT strategy, symbol, ts, signal, price, atr, order_id, executed_at
+            SELECT strategy, symbol, ts, `signal` AS `signal`, price, atr, order_id, executed_at
             FROM trade_signals
             WHERE executed = 1
             ORDER BY executed_at DESC
@@ -101,7 +106,7 @@ def api_history_orders():
 def api_pnl_summary():
     """盈亏统计：按策略汇总 + 每日盈亏 + 合约资金费用"""
     days = int(request.args.get('days', 30))
-    since = datetime.now() - timedelta(days=days)
+    since = utcnow() - timedelta(days=days)
 
     with engine.connect() as conn:
         # 现货已平仓按策略汇总

@@ -3,10 +3,12 @@ from sqlalchemy import text
 from datetime import datetime
 import config
 from db import engine
-from allocator import clamp_amount
+from allocator import clamp_amount, get_total_equity
 from lark_notify import notify_open, notify_close, notify_stop, notify_error
 
 # 现货交易所实例（测试网可切换）
+# 注意：这里不在导入期调用 load_markets()，否则 python main.py backtest
+# 这类纯本地命令也会被网络阻塞，markets 改为按需加载。
 exchange = ccxt.binance({
     'apiKey': os.getenv('BINANCE_TEST_KEY'),
     'secret': os.getenv('BINANCE_TEST_SECRET'),
@@ -15,7 +17,22 @@ exchange = ccxt.binance({
 })
 if config.SANDBOX:
     exchange.set_sandbox_mode(True)
-exchange.load_markets()
+
+_markets_loaded = False
+
+
+def ensure_markets():
+    """首次用到 precision / limits 时再加载交易规则"""
+    global _markets_loaded
+    if not _markets_loaded:
+        exchange.load_markets()
+        _markets_loaded = True
+    return exchange
+
+
+def fill_price(order, fallback):
+    """以交易所返回的成交均价为准，取不到才退回信号价"""
+    return float(order.get('average') or order.get('price') or fallback)
 
 
 # ---------- 持仓 / 信号读写 ----------
@@ -69,7 +86,7 @@ def mark_executed(sid, oid, status=1):
 
 # ---------- 仓位计算 ----------
 def calc_amount_turtle(symbol, price, atr, equity):
-    market = exchange.market(symbol)
+    market = ensure_markets().market(symbol)
     if atr <= 0:
         return 0
     raw = (equity * config.RISK_PCT) / (config.ATR_STOP * atr)
@@ -84,7 +101,7 @@ def calc_amount_turtle(symbol, price, atr, equity):
 
 
 def calc_amount_ma(symbol, price, equity):
-    market = exchange.market(symbol)
+    market = ensure_markets().market(symbol)
     amt = (equity * config.MA_POSITION_PCT) / price
     amt = float(exchange.amount_to_precision(symbol, amt))
     if amt < market['limits']['amount']['min']:
@@ -95,14 +112,14 @@ def calc_amount_ma(symbol, price, equity):
 
 
 # ---------- 信号执行 ----------
-def execute_pending_signals():
+def _execute_pending_signals():
     with engine.connect() as conn:
-        rows = conn.execute(text("""SELECT id, strategy, symbol, ts, signal, price, atr
+        rows = conn.execute(text("""SELECT id, strategy, symbol, ts, `signal`, price, atr
             FROM trade_signals WHERE executed=0 ORDER BY ts ASC LIMIT 40""")).fetchall()
     if not rows:
         return
 
-    equity = float(exchange.fetch_balance()['free'].get('USDT', 0))
+    equity = get_total_equity(ensure_markets())
     for r in rows:
         r = dict(r._mapping)
         sid, strategy, symbol = r['id'], r['strategy'], r['symbol']
@@ -114,10 +131,8 @@ def execute_pending_signals():
             if sig == 'BUY' and not pos:
                 if strategy == 'turtle':
                     amt = calc_amount_turtle(symbol, price, atr, equity)
-                    stop = price - config.ATR_STOP * atr if atr > 0 else price * 0.97
                 elif strategy == 'ma_cross':
                     amt = calc_amount_ma(symbol, price, equity)
-                    stop = price * (1 - config.MA_STOP_PCT)
                 else:
                     mark_executed(sid, 'UNKNOWN_STRATEGY')
                     continue
@@ -128,26 +143,33 @@ def execute_pending_signals():
                     continue
 
                 order = exchange.create_market_buy_order(symbol, amt)
-                save_position(symbol, strategy, 'LONG', amt, price, stop)
+                fill = fill_price(order, price)
+                # 止损价以真实成交价重算，避免用扫描价导致止损位偏移
+                if strategy == 'turtle':
+                    stop = fill - config.ATR_STOP * atr if atr > 0 else fill * 0.97
+                else:
+                    stop = fill * (1 - config.MA_STOP_PCT)
+                save_position(symbol, strategy, 'LONG', amt, fill, stop)
                 mark_executed(sid, order['id'])
-                print(f'✅ [{strategy}] 开多 {symbol} {amt} @ {price}')
-                notify_open(strategy, symbol, 'LONG', amt, price, stop, atr, order['id'])
+                print(f'✅ [{strategy}] 开多 {symbol} {amt} @ {fill}')
+                notify_open(strategy, symbol, 'LONG', amt, fill, stop, atr, order['id'])
 
             # ===== 平多 =====
             elif sig == 'CLOSE_LONG' and pos and pos['side'] == 'LONG':
                 amt = float(exchange.amount_to_precision(symbol, pos['size']))
                 order = exchange.create_market_sell_order(symbol, amt)
+                exit_price = fill_price(order, price)
                 entry = float(pos['entry_price'])
-                pnl = (price - entry) * amt
-                pnl_pct = (price / entry - 1) * 100
+                pnl = (exit_price - entry) * amt
+                pnl_pct = (exit_price / entry - 1) * 100
                 reason = '唐奇安出场' if strategy == 'turtle' else '死叉平多'
-                record_trade_history(strategy, symbol, 'LONG', amt, entry, price,
+                record_trade_history(strategy, symbol, 'LONG', amt, entry, exit_price,
                                      pnl, pnl_pct, reason, None, order['id'],
                                      pos.get('opened_at'))
                 close_position(symbol, strategy)
                 mark_executed(sid, order['id'])
-                print(f'✅ [{strategy}] 平多 {symbol} {amt} @ {price}, PnL {pnl:+.4f}')
-                notify_close(strategy, symbol, 'LONG', amt, price, pnl, pnl_pct,
+                print(f'✅ [{strategy}] 平多 {symbol} {amt} @ {exit_price}, PnL {pnl:+.4f}')
+                notify_close(strategy, symbol, 'LONG', amt, exit_price, pnl, pnl_pct,
                              reason, order['id'])
 
             elif sig in ('SELL', 'CLOSE_SHORT'):
@@ -160,8 +182,18 @@ def execute_pending_signals():
             notify_error(f'{strategy}:{symbol}', str(e))
 
 
+def execute_pending_signals():
+    """调度入口：异常不外抛，避免 APScheduler 打印整段堆栈后跳过本轮"""
+    try:
+        _execute_pending_signals()
+    except Exception as e:
+        print(f'[执行] 信号处理失败: {type(e).__name__}: {e}')
+        notify_error('execute_pending_signals', str(e))
+
+
 # ---------- 止损巡检 ----------
-def check_stops():
+def _check_stops():
+    ensure_markets()
     with engine.connect() as conn:
         positions = [dict(x._mapping) for x in
                      conn.execute(text("SELECT * FROM positions")).fetchall()]
@@ -173,16 +205,25 @@ def check_stops():
             if p['side'] == 'LONG' and last <= stop:
                 amt = float(exchange.amount_to_precision(symbol, p['size']))
                 order = exchange.create_market_sell_order(symbol, amt)
+                exit_price = fill_price(order, last)
                 entry = float(p['entry_price'])
-                pnl = (last - entry) * amt
-                pnl_pct = (last / entry - 1) * 100
-                record_trade_history(strategy, symbol, 'LONG', amt, entry, last,
+                pnl = (exit_price - entry) * amt
+                pnl_pct = (exit_price / entry - 1) * 100
+                record_trade_history(strategy, symbol, 'LONG', amt, entry, exit_price,
                                      pnl, pnl_pct, '止损', None, order['id'],
                                      p.get('opened_at'))
                 close_position(symbol, strategy)
-                print(f'🛑 [{strategy}] 止损平多 {symbol} @ {last}')
-                notify_stop(strategy, symbol, 'LONG', amt, last, stop, order['id'])
-                notify_close(strategy, symbol, 'LONG', amt, last, pnl, pnl_pct,
+                print(f'🛑 [{strategy}] 止损平多 {symbol} @ {exit_price}')
+                notify_stop(strategy, symbol, 'LONG', amt, exit_price, stop, order['id'])
+                notify_close(strategy, symbol, 'LONG', amt, exit_price, pnl, pnl_pct,
                              '止损', order['id'])
         except Exception as e:
             print(f'[{strategy}] {symbol} 止损检查失败: {e}')
+
+
+def check_stops():
+    """调度入口：网络/接口异常只记录，不影响下一轮"""
+    try:
+        _check_stops()
+    except Exception as e:
+        print(f'[止损] 巡检失败: {type(e).__name__}: {e}')

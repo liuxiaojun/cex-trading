@@ -8,8 +8,8 @@
 
 | 依赖 | 版本 |
 |---|---|
-| Python | 3.9+ |
-| MySQL | 5.7+ / 8.0+ |
+| Python | 3.9+（已在 3.12 上完整验证） |
+| MySQL | 8.0+（已在 26.10 上验证；注意 8.0.32+ 的 `signal` 是保留字，代码里已加反引号） |
 | Binance 账号 | 现货测试网（必填）、合约带单账户（可选） |
 | 飞书群机器人 | 自定义 Webhook（可选） |
 
@@ -20,9 +20,19 @@
 ### 1. 克隆项目并安装依赖
 
 ```bash
-cd crypto-turtle
+cd cex-trading
+
+# 方式一：uv（快，本机已验证）
+uv venv --python 3.12 .venv
+uv pip install -r requirements.txt
+
+# 方式二：标准 venv
+python3 -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
 ```
+
+> 后续所有命令都用 `.venv/bin/python` 执行，例如 `.venv/bin/python main.py`。
 ### 2. 配置环境变量
 复制模板并填写：
 ```
@@ -56,7 +66,20 @@ LARK_SECRET=xxx
 报表服务
 REPORT_HOST=0.0.0.0
 REPORT_PORT=5000
-### 3. 初始化数据库
+### 3. 网络与代理（中国大陆网络必读）
+
+币安 API（`api.binance.com` / `fapi.binance.com`）在境内直连会被 TLS 重置，
+表现为 `SSLError: EOF occurred in violation of protocol` 或 `NetworkError`。
+启动前先设置代理环境变量，ccxt 会自动复用：
+
+```bash
+export HTTPS_PROXY=http://127.0.0.1:7890   # 换成你的代理端口
+export HTTP_PROXY=http://127.0.0.1:7890
+```
+
+不做这一步，`main.py` 会在启动自检阶段直接退出，并提示同样的排查建议。
+
+### 4. 初始化数据库
 bash
 先手动建库
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS crypto DEFAULT CHARACTER SET utf8mb4;"
@@ -73,12 +96,12 @@ trade_history	已平仓历史
 futures_orders	合约订单
 futures_funding_history	合约资金费用
 gain_alerts	涨幅异动推送记录
-### 4. 测试飞书连通
+### 5. 测试飞书连通
 bash
 python scripts/test_lark.py
 收到测试卡片即配置成功。
 
-### 5. 首次补历史 K 线
+### 6. 首次补历史 K 线
 bash
 python scripts/bootstrap_history.py
 默认补 2000 根 1m K 线，供策略和回测使用。不补历史则策略无法计算信号。
@@ -111,6 +134,11 @@ MA_STOP_PCT = 0.03       # 固定 3% 止损
 STRATEGY_WEIGHTS = {'turtle': 0.60, 'ma_cross': 0.40}
 CASH_BUFFER_PCT = 0.10          # 保留 10% 现金
 MAX_TOTAL_EXPOSURE_PCT = 0.90   # 总仓位上限 90%
+
+合约带单跟踪
+FUTURES_ENABLED = True
+FUTURES_SYMBOLS = ['BTC/USDT', 'ETH/USDT']
+FUTURES_SANDBOX = False   # 带单 Key 只支持主网，别跟着 SANDBOX 一起切
 
 涨幅推送
 GAIN_ALERT_ENABLED = True
@@ -222,3 +250,18 @@ API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名
 1m 噪音大：1 分钟 K 线做趋势策略噪音极大，建议回测/实盘改用 1h/4h，或调大周期参数。
 
 合约带单只读：带单账户 Key 通常不支持 API 下单，本系统只做订单/资金费用同步，不程序化交易带单账户。
+
+## 十、常见问题排查
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `AssertionError: STRATEGY_WEIGHTS 之和超过 100%` | 权重合计 > 1.0 | 调整 `STRATEGY_WEIGHTS`；`CASH_BUFFER_PCT` 由资金分配器单独扣减，不参与该校验 |
+| 建表报 `1064 ... near 'signal VARCHAR(10)'` | MySQL 8.0.32+ 把 `signal` 列为保留字 | 代码里已统一加反引号，自定义 SQL 时记得同样处理 |
+| `SSLError: EOF occurred in violation of protocol` / `NetworkError` | 境内直连币安被重置 | 按第二章第 3 节设置 `HTTPS_PROXY` 后重启 |
+| `API-key format invalid` | `.env` 里还是 `xxx` 占位符 | 换成测试网真实 Key；合约同步会自动跳过未配置的占位符 |
+| 回测结束资金恒等于起始资金、回撤 0 | 仓位超过账户现金，订单被 Margin 拒绝 | 已修：海龟回测加入 `max_position_pct` 上限 |
+| 飞书返回 `code 19001 token invalid` | Webhook 地址不对或机器人已移除 | 重新复制群机器人 Webhook，用 `python scripts/test_lark.py` 验证 |
+| 报表明细时间差 8 小时 | 库内时间统一存 UTC | 属预期行为；`DATE()` 分组按 UTC 自然日切分 |
+
+**时间口径**：`ohlcv_1m.ts`、`positions`、`trade_history`、`futures_*` 全部存 UTC，
+调度器时区为 `Asia/Shanghai`，两者互不影响（定时任务只看秒级触发，不做时区换算）。

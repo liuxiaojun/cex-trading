@@ -28,7 +28,7 @@ DDL = [
         strategy VARCHAR(20) NOT NULL,
         symbol VARCHAR(20) NOT NULL,
         ts DATETIME NOT NULL,
-        signal VARCHAR(10) NOT NULL,
+        `signal` VARCHAR(10) NOT NULL,   -- signal 是 MySQL 8.0.32+ 保留字，必须加反引号
         price DECIMAL(20,8),
         atr DECIMAL(20,8),
         executed TINYINT DEFAULT 0,
@@ -36,7 +36,7 @@ DDL = [
         order_id VARCHAR(64) NULL,
         retry_count INT DEFAULT 0,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        UNIQUE KEY uk_strat_symbol_ts_signal (strategy, symbol, ts, signal)
+        UNIQUE KEY uk_strat_symbol_ts_signal (strategy, symbol, ts, `signal`)
     ) ENGINE=InnoDB""",
 
     """CREATE TABLE IF NOT EXISTS positions (

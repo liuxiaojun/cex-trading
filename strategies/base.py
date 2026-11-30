@@ -26,7 +26,7 @@ def save_signal(strategy, symbol, ts, signal, price, atr=0.0):
     唯一键 (strategy, symbol, ts, signal) 保证幂等，重复写入只更新 price/atr。
     """
     sql = text("""
-        INSERT INTO trade_signals (strategy, symbol, ts, signal, price, atr)
+        INSERT INTO trade_signals (strategy, symbol, ts, `signal`, price, atr)
         VALUES (:strategy, :symbol, :ts, :signal, :price, :atr)
         ON DUPLICATE KEY UPDATE price = VALUES(price), atr = VALUES(atr)
     """)

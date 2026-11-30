@@ -2,6 +2,7 @@ ccxt
 backtrader
 APScheduler
 pymysql
+cryptography
 sqlalchemy
 pandas
 numpy

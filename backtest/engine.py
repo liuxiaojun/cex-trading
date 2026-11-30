@@ -1,5 +1,9 @@
 import backtrader as bt
 
+# 1m K 线：显式声明周期并按分钟年化，否则 SharpeRatio 恒返回 None
+SHARPE_KWARGS = dict(timeframe=bt.TimeFrame.Minutes, annualize=True,
+                     factor=525600, riskfreerate=0.0)
+
 
 class BacktestingEngine:
     """
@@ -15,13 +19,15 @@ class BacktestingEngine:
         self.cerebro = bt.Cerebro()
         self.cerebro.broker.setcash(cash)
         self.cerebro.broker.setcommission(commission=commission)
-        self.cerebro.addanalyzer(bt.analyzers.SharpeRatio, _name='sharpe')
+        self.cerebro.addanalyzer(bt.analyzers.SharpeRatio, _name='sharpe',
+                                 **SHARPE_KWARGS)
         self.cerebro.addanalyzer(bt.analyzers.DrawDown, _name='dd')
 
     def add_data(self, df):
         """df 需为 pandas DataFrame，index 为 datetime，列含 open/high/low/close/volume"""
         self.df = df
-        self.cerebro.adddata(bt.feeds.PandasData(dataname=df))
+        self.cerebro.adddata(bt.feeds.PandasData(
+            dataname=df, timeframe=bt.TimeFrame.Minutes))
 
     def add_strategy(self, strategy, **kwargs):
         self.cerebro.addstrategy(strategy, **kwargs)
