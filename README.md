@@ -82,14 +82,14 @@ export HTTP_PROXY=http://127.0.0.1:7890
 不做这一步，`main.py` 会在启动自检阶段直接退出，并提示同样的排查建议。
 
 ### 4. 初始化数据库
-bash
+```
 先手动建库
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS crypto DEFAULT CHARACTER SET utf8mb4;"
 
 再建表
 python -c "from db import init_db; init_db()"
 建表结果（7 张）：
-
+```
 表	用途
 ohlcv_1m	1 分钟 K 线
 trade_signals	策略信号
@@ -99,13 +99,15 @@ futures_orders	合约订单
 futures_funding_history	合约资金费用
 gain_alerts	涨幅异动推送记录
 ### 5. 测试飞书连通
-bash
+```
 python scripts/test_lark.py
+```
 收到测试卡片即配置成功。
 
 ### 6. 首次补历史 K 线
-bash
+```
 python scripts/bootstrap_history.py
+```
 默认补 2000 根 1m K 线，供策略和回测使用。不补历史则策略无法计算信号。
 
 ## 三、配置说明（config.py）
