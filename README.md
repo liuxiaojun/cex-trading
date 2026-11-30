@@ -38,30 +38,30 @@ DB_HOST=127.0.0.1
 DB_PORT=3306
 DB_NAME=crypto
 ```
-# Binance 现货测试网（交易必填）
-# 申请地址：https://testnet.binance.vision
+Binance 现货测试网（交易必填）
+申请地址：https://testnet.binance.vision
 BINANCE_TEST_KEY=xxx
 BINANCE_TEST_SECRET=xxx
 
-# Binance 合约带单账户（仅合约跟踪需要）
-# 必须从带单账户界面创建 API Key，不支持测试网
+Binance 合约带单账户（仅合约跟踪需要）
+必须从带单账户界面创建 API Key，不支持测试网
 BINANCE_COPYTRADING_KEY=xxx
 BINANCE_COPYTRADING_SECRET=xxx
 
-# 飞书机器人（推送通知需要）
-# 群设置 → 群机器人 → 自定义机器人
+飞书机器人（推送通知需要）
+群设置 → 群机器人 → 自定义机器人
 LARK_WEBHOOK=https://open.feishu.cn/open-apis/bot/v2/hook/xxx
 LARK_SECRET=xxx
 
-# 报表服务
+报表服务
 REPORT_HOST=0.0.0.0
 REPORT_PORT=5000
 ### 3. 初始化数据库
 bash
-# 先手动建库
+先手动建库
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS crypto DEFAULT CHARACTER SET utf8mb4;"
 
-# 再建表
+再建表
 python -c "from db import init_db; init_db()"
 建表结果（7 张）：
 
