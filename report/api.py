@@ -135,11 +135,20 @@ def api_pnl_summary():
         """), {'since': since}).fetchall()
         futures_pnl = [dict(r._mapping) for r in fut_rows]
 
+        # 已实现盈亏按币种汇总（来自收入流水，订单对象的 realizedPnl 币安不返回）
+        income_rows = conn.execute(text("""
+            SELECT symbol, SUM(income) AS total_pnl, COUNT(*) AS count
+            FROM futures_funding_history
+            WHERE income_type = 'REALIZED_PNL' AND ts >= :since
+            GROUP BY symbol
+        """), {'since': since}).fetchall()
+        realized_income = [dict(r._mapping) for r in income_rows]
+
         # 资金费用汇总
         fund_rows = conn.execute(text("""
             SELECT symbol, SUM(income) AS total_funding, COUNT(*) AS count
             FROM futures_funding_history
-            WHERE ts >= :since
+            WHERE income_type = 'FUNDING_FEE' AND ts >= :since
             GROUP BY symbol
         """), {'since': since}).fetchall()
         funding = [dict(r._mapping) for r in fund_rows]
@@ -156,13 +165,17 @@ def api_pnl_summary():
         daily = [dict(r._mapping) for r in daily_rows]
 
     spot_total = sum(float(s['total_pnl'] or 0) for s in spot_pnl)
-    futures_total = sum(float(f['total_pnl'] or 0) for f in futures_pnl)
+    order_total = sum(float(f['total_pnl'] or 0) for f in futures_pnl)
+    income_total = sum(float(r['total_pnl'] or 0) for r in realized_income)
+    # 订单字段与收入流水互斥：币安订单对象不带 realizedPnl，以流水为准
+    futures_total = income_total if income_total else order_total
     total_fee = sum(float(f['total_fee'] or 0) for f in futures_pnl)
     total_funding = sum(float(f['total_funding'] or 0) for f in funding)
 
     return jsonify({
         'spot_pnl': spot_pnl,
         'futures_pnl': futures_pnl,
+        'realized_income': realized_income,
         'funding': funding,
         'daily': daily,
         'summary': {

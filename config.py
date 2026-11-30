@@ -57,8 +57,10 @@ GAIN_ALERT_INTERVAL = 60           # 推送间隔（秒），每分钟一次
 GAIN_ALERT_TOP_N = 20              # 每次最多推送前 N 个
 GAIN_ALERT_COOLDOWN_MIN = 30       # 同一币种冷却时间（分钟）
 
-# ---- 运行模式 ----
-SANDBOX = True
+# ---- 行情数据源 ----
+# 现货下单已下线，这个开关现在只决定 K 线从主网还是测试网拉取。
+# 监控/回测都应使用主网真实行情，所以默认关闭。
+SANDBOX = False
 LOG_LEVEL = 'INFO'
 
 # ---- 报表服务 ----

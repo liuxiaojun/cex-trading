@@ -1,4 +1,3 @@
-import os
 import ccxt
 from datetime import datetime, timedelta
 from sqlalchemy import text

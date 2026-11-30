@@ -4,9 +4,8 @@ from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 import config
 from db import init_db
-from data_fetcher import job_fetch_all
+from data_fetcher import job_fetch_all, exchange
 from strategies import STRATEGY_SCANNERS
-from live_trader import execute_pending_signals, check_stops, exchange
 from futures_tracker import job_sync_futures, job_sync_single_orders
 from gain_alert import scan_gainers
 from lark_notify import send_lark
@@ -54,20 +53,14 @@ def build_scheduler():
                               id=f'scan_{name}', max_instances=1, coalesce=True)
             second += 2
 
-    # 3. 信号执行 + 止损
-    scheduler.add_job(execute_pending_signals, CronTrigger(second=10),
-                      id='execute_signals', max_instances=1, coalesce=True)
-    scheduler.add_job(check_stops, IntervalTrigger(seconds=10),
-                      id='check_stops', max_instances=1, coalesce=True)
-
-    # 4. 合约带单跟踪
+    # 3. 合约带单跟踪
     if config.FUTURES_ENABLED:
         scheduler.add_job(job_sync_futures, IntervalTrigger(seconds=30),
                           id='futures_full', max_instances=1, coalesce=True)
         scheduler.add_job(job_sync_single_orders, IntervalTrigger(seconds=15),
                           id='futures_open_orders', max_instances=1, coalesce=True)
 
-    # 5. U 本位合约涨幅异动推送，每分钟一次
+    # 4. U 本位合约涨幅异动推送，每分钟一次
     if config.GAIN_ALERT_ENABLED:
         scheduler.add_job(scan_gainers,
                           IntervalTrigger(seconds=config.GAIN_ALERT_INTERVAL),

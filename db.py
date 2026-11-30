@@ -6,6 +6,9 @@ engine = create_engine(
     f'@{config.DB_HOST}:{config.DB_PORT}/{config.DB_NAME}?charset=utf8mb4',
     pool_pre_ping=True,
     pool_recycle=3600,
+    # 代码写入的都是 UTC naive 时间；会话时区若不是 UTC，
+    # TIMESTAMP 列会被 MySQL 按服务器时区二次换算，读回差 8 小时
+    connect_args={'init_command': "SET time_zone='+00:00'"},
 )
 
 DDL = [
@@ -28,7 +31,7 @@ DDL = [
         strategy VARCHAR(20) NOT NULL,
         symbol VARCHAR(20) NOT NULL,
         ts DATETIME NOT NULL,
-        `signal` VARCHAR(10) NOT NULL,   -- signal 是 MySQL 8.0.32+ 保留字，必须加反引号
+        `signal` VARCHAR(16) NOT NULL,   -- 保留字需反引号；长度要容纳 CLOSE_SHORT(11)
         price DECIMAL(20,8),
         atr DECIMAL(20,8),
         executed TINYINT DEFAULT 0,
@@ -121,8 +124,30 @@ DDL = [
     ) ENGINE=InnoDB""",
 ]
 
+SIGNAL_MAX_LEN = 16   # BUY / SELL / CLOSE_LONG / CLOSE_SHORT 最长 11
+
+
+def _migrate_signal_column(conn):
+    """把已存在的 trade_signals.signal 列扩到 16。
+
+    CREATE TABLE IF NOT EXISTS 不会改动旧表，而 CLOSE_SHORT 有 11 个字符，
+    原来的 VARCHAR(10) 会让海龟信号写库失败（错误还会被任务级 try/except 吞掉）。
+    """
+    row = conn.execute(text("""
+        SELECT character_maximum_length FROM information_schema.columns
+        WHERE table_schema = DATABASE()
+          AND table_name = 'trade_signals' AND column_name = 'signal'
+    """)).fetchone()
+    if row and (row[0] or 0) < SIGNAL_MAX_LEN:
+        conn.execute(text(
+            f'ALTER TABLE trade_signals MODIFY COLUMN `signal` '
+            f'VARCHAR({SIGNAL_MAX_LEN}) NOT NULL'))
+        print(f'[DB] trade_signals.signal 已扩容为 VARCHAR({SIGNAL_MAX_LEN})')
+
+
 def init_db():
     with engine.begin() as conn:
         for ddl in DDL:
             conn.execute(text(ddl))
+        _migrate_signal_column(conn)
     print('[DB] 表结构已就绪')
