@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>量化交易报表</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: #f0f2f5; color: #333; }
+  .header { background: #1a1a2e; color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; }
+  .header h1 { font-size: 20px; }
+  .header .refresh { background: #4a90d9; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer; }
+  .header .refresh:hover { background: #357abd; }
+  .container { max-width: 1400px; margin: 20px auto; padding: 0 16px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .card .label { font-size: 13px; color: #888; margin-bottom: 8px; }
+  .card .value { font-size: 26px; font-weight: 600; }
+  .section { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .section h2 { font-size: 16px; margin-bottom: 16px; padding-bottom: 8px; border-bottom: 1px solid #eee; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #f0f0f0; }
+  th { background: #fafafa; font-weight: 600; color: #666; position: sticky; top: 0; }
+  tr:hover { background: #f8f9ff; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; }
+  .tag.turtle { background: #e8f5e9; color: #2e7d32; }
+  .tag.ma_cross { background: #e3f2fd; color: #1565c0; }
+  .tag.long { background: #e8f5e9; color: #2e7d32; }
+  .tag.buy { background: #e8f5e9; color: #2e7d32; }
+  .tag.sell { background: #ffebee; color: #c62828; }
+  .tag.open { background: #fff8e1; color: #f57f17; }
+  .green { color: #00c853; }
+  .red { color: #d50000; }
+  .chart { width: 100%; height: 340px; }
+  .empty { text-align: center; color: #aaa; padding: 30px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tabs button { padding: 6px 16px; border: 1px solid #ddd; background: #fff; border-radius: 4px; cursor: pointer; }
+  .tabs button.active { background: #4a90d9; color: #fff; border-color: #4a90d9; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>📊 量化交易报表</h1>
+  <button class="refresh" onclick="loadAll()">刷新数据</button>
+</div>
+
+<div class="container">
+
+  <!-- 盈亏概览卡片 -->
+  <div class="cards">
+    <div class="card"><div class="label">现货已实现盈亏</div><div class="value" id="s-spot">--</div></div>
+    <div class="card"><div class="label">合约已实现盈亏</div><div class="value" id="s-futures">--</div></div>
+    <div class="card"><div class="label">手续费</div><div class="value red" id="s-fee">--</div></div>
+    <div class="card"><div class="label">资金费用</div><div class="value" id="s-funding">--</div></div>
+    <div class="card"><div class="label">净盈亏</div><div class="value" id="s-net">--</div></div>
+  </div>
+
+  <!-- 正在执行的订单 -->
+  <div class="section">
+    <h2>🔄 正在执行的订单</h2>
+    <div class="tabs">
+      <button class="active" onclick="switchTab('pos', this)">现货持仓</button>
+      <button onclick="switchTab('fut', this)">合约挂单</button>
+    </div>
+    <div id="tab-pos">
+      <table>
+        <thead><tr>
+          <th>币种</th><th>策略</th><th>方向</th><th>数量</th><th>开仓价</th>
+          <th>最新价</th><th>止损价</th><th>浮动盈亏</th><th>盈亏%</th>
+          <th>市值</th><th>开仓时间</th>
+        </tr></thead>
+        <tbody id="active-pos-body"></tbody>
+      </table>
+    </div>
+    <div id="tab-fut" style="display:none">
+      <table>
+        <thead><tr>
+          <th>币种</th><th>订单号</th><th>方向</th><th>类型</th><th>状态</th>
+          <th>价格</th><th>数量</th><th>已成交</th><th>剩余</th><th>均价</th><th>创建时间</th>
+        </tr></thead>
+        <tbody id="active-fut-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 盈亏统计图表 -->
+  <div class="section">
+    <h2>💰 盈亏统计（近 30 天）</h2>
+    <div id="pnlChart" class="chart"></div>
+  </div>
+
+  <!-- 历史订单 -->
+  <div class="section">
+    <h2>📜 历史订单</h2>
+    <div class="tabs">
+      <button class="active" onclick="switchHistory('sig', this)">现货信号</button>
+      <button onclick="switchHistory('hist', this)">现货成对盈亏</button>
+      <button onclick="switchHistory('fut', this)">合约订单</button>
+    </div>
+    <div id="hist-sig">
+      <table>
+        <thead><tr>
+          <th>策略</th><th>币种</th><th>信号</th><th>价格</th><th>ATR</th>
+          <th>订单号</th><th>执行时间</th>
+        </tr></thead>
+        <tbody id="hist-sig-body"></tbody>
+      </table>
+    </div>
+    <div id="hist-hist" style="display:none">
+      <table>
+        <thead><tr>
+          <th>策略</th><th>币种</th><th>方向</th><th>数量</th><th>开仓价</th>
+          <th>平仓价</th><th>盈亏</th><th>盈亏%</th><th>原因</th><th>平仓时间</th>
+        </tr></thead>
+        <tbody id="hist-hist-body"></tbody>
+      </table>
+    </div>
+    <div id="hist-fut" style="display:none">
+      <table>
+        <thead><tr>
+          <th>币种</th><th>订单号</th><th>方向</th><th>状态</th><th>成交均价</th>
+          <th>成交额</th><th>手续费</th><th>已实现盈亏</th><th>资金费用</th><th>更新时间</th>
+        </tr></thead>
+        <tbody id="hist-fut-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const fmt = (n, d=2) => (n == null || isNaN(n)) ? '--' : Number(n).toFixed(d);
+const cls = n => n > 0 ? 'green' : (n < 0 ? 'red' : '');
+const tagStrategy = s => `<span class="tag ${s}">${s === 'turtle' ? '🐢 海龟' : '📈 双均线'}</span>`;
+const tagSide = s => `<span class="tag ${s === 'LONG' || s === 'buy' ? 'buy' : 'sell'}">${s}</span>`;
+
+function switchTab(t, btn) {
+  ['pos', 'fut'].forEach(x => document.getElementById('tab-' + x).style.display = 'none');
+  document.getElementById('tab-' + t).style.display = 'block';
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function switchHistory(t, btn) {
+  ['sig', 'hist', 'fut'].forEach(x => document.getElementById('hist-' + x).style.display = 'none');
+  document.getElementById('hist-' + t).style.display = 'block';
+  btn.parentElement.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+let pnlChart = null;
+
+async function loadActive() {
+  const r = await fetch('/api/active_orders');
+  const d = await r.json();
+
+  const posBody = document.getElementById('active-pos-body');
+  posBody.innerHTML = d.positions.length ? d.positions.map(p => `
+    <tr>
+      <td><b>${p.symbol}</b></td>
+      <td>${tagStrategy(p.strategy)}</td>
+      <td>${tagSide(p.side)}</td>
+      <td>${fmt(p.size, 6)}</td>
+      <td>${fmt(p.entry_price)}</td>
+      <td>${fmt(p.last_price)}</td>
+      <td>${fmt(p.stop_price)}</td>
+      <td class="${cls(p.pnl)}">${fmt(p.pnl, 4)}</td>
+      <td class="${cls(p.pnl_pct)}">${fmt(p.pnl_pct)}%</td>
+      <td>${fmt(p.market_value)}</td>
+      <td>${p.opened_at || '--'}</td>
+    </tr>`).join('') : '<tr><td colspan="11" class="empty">暂无持仓</td></tr>';
+
+  const futBody = document.getElementById('active-fut-body');
+  futBody.innerHTML = d.futures_orders.length ? d.futures_orders.map(o => `
+    <tr>
+      <td><b>${o.symbol}</b></td>
+      <td><code>${o.order_id}</code></td>
+      <td>${tagSide(o.side)}</td>
+      <td>${o.type}</td>
+      <td><span class="tag open">${o.status}</span></td>
+      <td>${fmt(o.price)}</td>
+      <td>${fmt(o.amount, 6)}</td>
+      <td>${fmt(o.filled, 6)}</td>
+      <td>${fmt(o.remaining, 6)}</td>
+      <td>${fmt(o.average)}</td>
+      <td>${o.created_at}</td>
+    </tr>`).join('') : '<tr><td colspan="11" class="empty">暂无合约挂单</td></tr>';
+}
+
+async function loadHistory() {
+  const r = await fetch('/api/history_orders?limit=100');
+  const d = await r.json();
+
+  const sigBody = document.getElementById('hist-sig-body');
+  sigBody.innerHTML = d.signals.length ? d.signals.map(s => `
+    <tr>
+      <td>${tagStrategy(s.strategy)}</td>
+      <td><b>${s.symbol}</b></td>
+      <td>${tagSide(s.signal === 'BUY' ? 'buy' : 'sell')} ${s.signal}</td>
+      <td>${fmt(s.price)}</td>
+      <td>${fmt(s.atr, 4)}</td>
+      <td><code>${s.order_id || '--'}</code></td>
+      <td>${s.executed_at || '--'}</td>
+    </tr>`).join('') : '<tr><td colspan="7" class="empty">暂无信号</td></tr>';
+
+  const histBody = document.getElementById('hist-hist-body');
+  histBody.innerHTML = d.history.length ? d.history.map(h => `
+    <tr>
+      <td>${tagStrategy(h.strategy)}</td>
+      <td><b>${h.symbol}</b></td>
+      <td>${tagSide(h.side)}</td>
+      <td>${fmt(h.size, 6)}</td>
+      <td>${fmt(h.entry_price)}</td>
+      <td>${fmt(h.exit_price)}</td>
+      <td class="${cls(h.pnl)}">${fmt(h.pnl, 4)}</td>
+      <td class="${cls(h.pnl_pct)}">${fmt(h.pnl_pct)}%</td>
+      <td>${h.reason || '--'}</td>
+      <td>${h.closed_at || '--'}</td>
+    </tr>`).join('') : '<tr><td colspan="10" class="empty">暂无平仓记录</td></tr>';
+
+  const futBody = document.getElementById('hist-fut-body');
+  futBody.innerHTML = d.futures_orders.length ? d.futures_orders.map(o => `
+    <tr>
+      <td><b>${o.symbol}</b></td>
+      <td><code>${o.order_id}</code></td>
+      <td>${tagSide(o.side)}</td>
+      <td>${o.status}</td>
+      <td>${fmt(o.average)}</td>
+      <td>${fmt(o.cost)}</td>
+      <td>${fmt(o.fee_cost, 4)}</td>
+      <td class="${cls(o.realized_pnl)}">${fmt(o.realized_pnl, 4)}</td>
+      <td class="${cls(o.funding_fee)}">${fmt(o.funding_fee, 4)}</td>
+      <td>${o.updated_at}</td>
+    </tr>`).join('') : '<tr><td colspan="10" class="empty">暂无合约历史订单</td></tr>';
+}
+
+async function loadPnl() {
+  const r = await fetch('/api/pnl_summary?days=30');
+  const d = await r.json();
+  const s = d.summary;
+
+  document.getElementById('s-spot').textContent = fmt(s.spot_realized_pnl, 4);
+  document.getElementById('s-spot').className = 'value ' + cls(s.spot_realized_pnl);
+  document.getElementById('s-futures').textContent = fmt(s.futures_realized_pnl, 4);
+  document.getElementById('s-futures').className = 'value ' + cls(s.futures_realized_pnl);
+  document.getElementById('s-fee').textContent = fmt(s.total_fee, 4);
+  document.getElementById('s-funding').textContent = fmt(s.total_funding, 4);
+  document.getElementById('s-funding').className = 'value ' + cls(s.total_funding);
+  document.getElementById('s-net').textContent = fmt(s.net_pnl, 4);
+  document.getElementById('s-net').className = 'value ' + cls(s.net_pnl);
+
+  // 每日盈亏曲线
+  const days = [...new Set(d.daily.map(x => x.day))].sort();
+  const strategies = [...new Set(d.daily.map(x => x.strategy))];
+  const series = strategies.map(st => {
+    const map = {};
+    d.daily.filter(x => x.strategy === st).forEach(x => map[x.day] = Number(x.pnl));
+    return {
+      name: st === 'turtle' ? '🐢 海龟' : '📈 双均线',
+      type: 'line',
+      smooth: true,
+      data: days.map(day => map[day] ?? 0),
+    };
+  });
+
+  if (!pnlChart) pnlChart = echarts.init(document.getElementById('pnlChart'));
+  pnlChart.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { top: 0 },
+    grid: { left: '6%', right: '6%', top: '15%', bottom: '10%' },
+    xAxis: { type: 'category', data: days },
+    yAxis: { type: 'value', name: '盈亏 USDT' },
+    series,
+  });
+}
+
+async function loadAll() {
+  await Promise.all([loadActive(), loadHistory(), loadPnl()]);
+}
+
+loadAll();
+setInterval(loadAll, 30000);   // 每 30 秒自动刷新
+window.addEventListener('resize', () => pnlChart && pnlChart.resize());
+</script>
+</body>
+</html>
