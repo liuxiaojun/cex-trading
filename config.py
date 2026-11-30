@@ -10,7 +10,7 @@ DB_HOST = os.getenv('DB_HOST', '127.0.0.1')
 DB_PORT = os.getenv('DB_PORT', '3306')
 DB_NAME = os.getenv('DB_NAME', 'crypto')
 
-# ---- 交易标的 ----
+# ---- 交易标的（现货） ----
 SYMBOLS = [
     'BTC/USDT', 'ETH/USDT', 'BNB/USDT', 'SOL/USDT',
     'XRP/USDT', 'ADA/USDT', 'DOGE/USDT', 'AVAX/USDT',
@@ -44,10 +44,25 @@ STRATEGY_WEIGHTS = {
 CASH_BUFFER_PCT = 0.10
 MAX_TOTAL_EXPOSURE_PCT = 0.90
 
+# ---- 合约带单跟踪 ----
+FUTURES_ENABLED = True
+FUTURES_SYMBOLS = ['BTC/USDT', 'ETH/USDT']
+FUTURES_IS_LEAD_TRADER = True
+
+# ---- 涨幅异动推送 ----
+GAIN_ALERT_ENABLED = True
+GAIN_ALERT_THRESHOLD = 100.0       # 24h 涨幅阈值（%）
+GAIN_ALERT_INTERVAL = 60           # 推送间隔（秒），每分钟一次
+GAIN_ALERT_TOP_N = 20              # 每次最多推送前 N 个
+GAIN_ALERT_COOLDOWN_MIN = 30       # 同一币种冷却时间（分钟）
+
 # ---- 运行模式 ----
 SANDBOX = True
 LOG_LEVEL = 'INFO'
 
-# 启动断言：权重之和 + 现金缓冲 <= 1
+# ---- 报表服务 ----
+REPORT_HOST = os.getenv('REPORT_HOST', '0.0.0.0')
+REPORT_PORT = int(os.getenv('REPORT_PORT', '5000'))
+
 assert sum(STRATEGY_WEIGHTS.values()) <= 1.0 - CASH_BUFFER_PCT + 1e-9, \
     'STRATEGY_WEIGHTS 之和超过可用资金上限'
