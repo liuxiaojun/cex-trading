@@ -84,6 +84,7 @@ python scripts/bootstrap_history.py
 默认补 2000 根 1m K 线，供策略和回测使用。不补历史则策略无法计算信号。
 
 ## 三、配置说明（config.py）
+```
 交易标的
 python
 SYMBOLS = ['BTC/USDT', 'ETH/USDT', ...]   # 现货监控币种
@@ -120,6 +121,7 @@ GAIN_ALERT_COOLDOWN_MIN = 30     # 同币种 30 分钟冷却
 运行模式
 python
 SANDBOX = True   # True=测试网；实盘前改为 False 并换主网 Key
+```
 ## 四、启动
 启动实盘调度器
 bash
