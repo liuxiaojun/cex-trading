@@ -10,11 +10,14 @@ DB_HOST = os.getenv('DB_HOST', '127.0.0.1')
 DB_PORT = os.getenv('DB_PORT', '3306')
 DB_NAME = os.getenv('DB_NAME', 'crypto')
 
-# ---- 交易标的（现货） ----
+# ---- 行情标的：U 本位永续合约 ----
+# ccxt 统一符号格式为「基础/计价:结算」，BTC/USDT:USDT 即 BTCUSDT 永续。
+# 不要写成 BTC/USDT —— 那是现货，会解析到 spot 市场。
 SYMBOLS = [
-    'BTC/USDT', 'ETH/USDT', 'BNB/USDT', 'SOL/USDT',
-    'XRP/USDT', 'ADA/USDT', 'DOGE/USDT', 'AVAX/USDT',
-    'LINK/USDT', 'DOT/USDT', 'LTC/USDT', 'TRX/USDT',
+    'BTC/USDT:USDT', 'ETH/USDT:USDT', 'BNB/USDT:USDT', 'SOL/USDT:USDT',
+    'XRP/USDT:USDT', 'ADA/USDT:USDT', 'DOGE/USDT:USDT', 'AVAX/USDT:USDT',
+    'LINK/USDT:USDT', 'DOT/USDT:USDT', 'LTC/USDT:USDT', 'TRX/USDT:USDT',
+    'FIGHT/USDT:USDT',
 ]
 TIMEFRAME = '1m'
 LIMIT = 50
@@ -54,7 +57,7 @@ MAX_TOTAL_EXPOSURE_PCT = 0.90
 
 # ---- 合约带单跟踪 ----
 FUTURES_ENABLED = True
-FUTURES_SYMBOLS = ['BTC/USDT', 'ETH/USDT']
+FUTURES_SYMBOLS = ['BTC/USDT:USDT', 'ETH/USDT:USDT']
 FUTURES_IS_LEAD_TRADER = True
 FUTURES_SANDBOX = False   # 带单账户 Key 仅支持主网，测试网需自行改 True
 
@@ -72,7 +75,8 @@ GAIN_ALERT_ENABLED = True
 GAIN_ALERT_THRESHOLD = 100.0       # 24h 涨幅阈值（%）
 GAIN_ALERT_INTERVAL = 60           # 推送间隔（秒），每分钟一次
 GAIN_ALERT_TOP_N = 20              # 每次最多推送前 N 个
-GAIN_ALERT_COOLDOWN_MIN = 30       # 同一币种冷却时间（分钟）
+GAIN_ALERT_COOLDOWN_MIN = 1       # 同一币种冷却时间（分钟）
+GAIN_ALERT_ERROR_COOLDOWN_MIN = 10   # 拉取失败时的告警冷却（分钟），避免每分钟刷一张卡片
 
 # ---- 行情数据源 ----
 # 现货下单已下线，这个开关现在只决定 K 线从主网还是测试网拉取。

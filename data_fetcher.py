@@ -3,7 +3,12 @@ from sqlalchemy import text
 import config
 from db import engine
 
-exchange = ccxt.binance({'enableRateLimit': True})
+# defaultType='future' → K 线走 fapi（U 本位永续）
+exchange = ccxt.binance({
+    'enableRateLimit': True,
+    'timeout': 30000,        # 弱网下 exchangeInfo 这类大响应 10s 不够
+    'options': {'defaultType': 'future'},
+})
 if config.SANDBOX:
     exchange.set_sandbox_mode(True)
 

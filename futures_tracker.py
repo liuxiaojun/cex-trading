@@ -88,6 +88,7 @@ def get_exchange():
         'apiKey': key,
         'secret': secret,
         'enableRateLimit': True,
+        'timeout': 30000,
         'options': {'defaultType': 'future'},
     })
     if getattr(config, 'FUTURES_SANDBOX', False):

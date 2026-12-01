@@ -7,7 +7,7 @@
     python scripts/bootstrap_history.py --days 7           # 按天数计算（7 天 ≈ 10080 根）
 
 说明：
-- 用币安主网公共行情接口抓历史，不需要 API Key，也不受 SANDBOX 影响
+- 用币安主网合约公共行情接口抓历史，不需要 API Key，也不受 SANDBOX 影响
   （测试网历史深度不足，用它回测没有意义）。
 - 已存在的 (symbol, ts) 会走 UPSERT 覆盖，重复执行安全。
 """
@@ -33,7 +33,7 @@ def make_client():
     return ccxt.binance({
         'enableRateLimit': True,
         'timeout': 30000,
-        'options': {'defaultType': 'spot'},
+        'options': {'defaultType': 'future'},
     })
 
 
@@ -103,13 +103,13 @@ def main():
         retry(ex.load_markets, 'load_markets')
     except Exception as e:
         print(f'[bootstrap] 无法连接币安: {type(e).__name__}: {str(e)[:120]}')
-        print('  境内网络需要代理：export HTTPS_PROXY=http://127.0.0.1:7890')
+        print('  请检查本机网络能否访问 fapi.binance.com（合约行情）')
         return 1
 
     ok, empty, failed = 0, [], []
     for symbol in symbols:
         if symbol not in ex.markets:
-            print(f'[跳过] {symbol} 在币安现货不存在')
+            print(f'[跳过] {symbol} 在币安合约不存在')
             failed.append(symbol)
             continue
         try:

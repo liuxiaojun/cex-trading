@@ -68,20 +68,7 @@ LARK_SECRET=xxx
 报表服务
 REPORT_HOST=0.0.0.0
 REPORT_PORT=5000
-### 3. 网络与代理（中国大陆网络必读）
-
-币安 API（`api.binance.com` / `fapi.binance.com`）在境内直连会被 TLS 重置，
-表现为 `SSLError: EOF occurred in violation of protocol` 或 `NetworkError`。
-启动前先设置代理环境变量，ccxt 会自动复用：
-
-```bash
-export HTTPS_PROXY=http://127.0.0.1:7890   # 换成你的代理端口
-export HTTP_PROXY=http://127.0.0.1:7890
-```
-
-不做这一步，`main.py` 会在启动自检阶段直接退出，并提示同样的排查建议。
-
-### 4. 初始化数据库
+### 3. 初始化数据库
 ```
 先手动建库
 mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS crypto DEFAULT CHARACTER SET utf8mb4;"
@@ -99,13 +86,13 @@ futures_orders	合约订单
 futures_funding_history	合约资金费用 / 已实现盈亏流水
 asset_transfers	资金归集台账
 gain_alerts	涨幅异动推送记录
-### 5. 测试飞书连通
+### 4. 测试飞书连通
 ```
 python scripts/test_lark.py
 ```
 收到测试卡片即配置成功。
 
-### 6. 首次补历史 K 线
+### 5. 首次补历史 K 线
 ```
 python scripts/bootstrap_history.py
 ```
@@ -114,7 +101,7 @@ python scripts/bootstrap_history.py
 ## 三、配置说明（config.py）
 ```
 交易标的
-SYMBOLS = ['BTC/USDT', 'ETH/USDT', ...]   # 现货监控币种
+SYMBOLS = ['BTC/USDT:USDT', 'ETH/USDT:USDT', ...]   # U 本位永续合约（注意 :USDT 后缀）
 TIMEFRAME = '1m'
 LIMIT = 50                                 # 每次拉取根数
 
@@ -148,7 +135,7 @@ MAX_TOTAL_EXPOSURE_PCT = 0.90   # 总仓位上限 90%
 
 合约带单跟踪
 FUTURES_ENABLED = True
-FUTURES_SYMBOLS = ['BTC/USDT', 'ETH/USDT']
+FUTURES_SYMBOLS = ['BTC/USDT:USDT', 'ETH/USDT:USDT']
 FUTURES_SANDBOX = False   # 带单 Key 只支持主网，别跟着 SANDBOX 一起切
 
 带单账户资金归集
@@ -163,6 +150,7 @@ GAIN_ALERT_ENABLED = True
 GAIN_ALERT_THRESHOLD = 100.0     # 24h 涨幅阈值 %
 GAIN_ALERT_INTERVAL = 60         # 每 60 秒扫描
 GAIN_ALERT_COOLDOWN_MIN = 30     # 同币种 30 分钟冷却
+GAIN_ALERT_ERROR_COOLDOWN_MIN = 10   # 拉取失败时的告警冷却，避免每分钟刷卡片
 
 运行模式
 SANDBOX = True   # True=测试网；实盘前改为 False 并换主网 Key
@@ -197,13 +185,13 @@ python main.py report
 ## 五、回测
 单策略回测
 ### 海龟
-python main.py backtest BTC/USDT turtle
+python main.py backtest BTC/USDT:USDT turtle
 
 ### 双均线
-python main.py backtest BTC/USDT ma_cross
+python main.py backtest BTC/USDT:USDT ma_cross
 
 ### 网格
-python main.py backtest BTC/USDT grid
+python main.py backtest BTC/USDT:USDT grid
 输出：output/backtest.html（K 线 + 买卖点 + 成交量）
 
 > 网格规则：以 `GRID_ANCHOR_PERIOD` 均线为锚点，按 `GRID_STEP_PCT` 分层；
@@ -211,7 +199,7 @@ python main.py backtest BTC/USDT grid
 > 注意：输出文件是固定路径，连续跑多个币种会互相覆盖。
 
 双策略对比回测
-python main.py compare BTC/USDT
+python main.py compare BTC/USDT:USDT
 输出：output/compare.html（K 线 + 双策略买卖点 + 权益曲线对比）
 
 控制台同时打印两策略的最终权益、夏普比率、最大回撤。
@@ -231,7 +219,7 @@ python main.py compare BTC/USDT
 
 ## 七、数据流
 ```
-CCXT ──► ohlcv_1m
+币安合约公共行情(fapi) ──► ohlcv_1m
               │
               ▼
         strategies/ ──► trade_signals（只入库，无人消费）
@@ -302,11 +290,13 @@ API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名
 |---|---|---|
 | `AssertionError: STRATEGY_WEIGHTS 之和超过 100%` | 权重合计 > 1.0 | 调整 `STRATEGY_WEIGHTS`；`CASH_BUFFER_PCT` 由资金分配器单独扣减，不参与该校验 |
 | 建表报 `1064 ... near 'signal VARCHAR(10)'` | MySQL 8.0.32+ 把 `signal` 列为保留字 | 代码里已统一加反引号，自定义 SQL 时记得同样处理 |
-| `SSLError: EOF occurred in violation of protocol` / `NetworkError` | 境内直连币安被重置 | 按第二章第 3 节设置 `HTTPS_PROXY` 后重启 |
+| `SSLError: EOF occurred in violation of protocol` / `NetworkError` | 网络无法访问币安接口 | 检查本机网络/DNS 是否可达 `api.binance.com`、`fapi.binance.com` |
+| 浏览器能打开币安接口，程序却 `NetworkError` | **DNS 被污染**：系统解析到非币安 IP（如 `185.60.216.36`），而公共 DNS 返回 `13.32.36.6` | `nslookup api.binance.com 8.8.8.8` 对比系统解析结果；把系统 DNS 改成 `223.5.5.5` 或开启 DoH。程序侧已加 3 次重试 + 降级启动，弱网下不再直接退出 |
 | `API-key format invalid` | `.env` 里还是 `xxx` 占位符 | 换成测试网真实 Key；合约同步会自动跳过未配置的占位符 |
 | 回测结束资金恒等于起始资金、回撤 0 | 仓位超过账户现金，订单被 Margin 拒绝 | 已修：海龟回测加入 `max_position_pct` 上限 |
 | 资金归集一直 `failed`，报 permission / -1002 之类 | Key 没有「允许划转」权限 | 去币安 API 管理里勾选 Universal Transfer；带单 Key 可能无法开启 |
 | 资金归集一直 `dry_run` | `TRANSFER_DRY_RUN` 仍是 True | 确认无误后改为 False |
+| 推送 `拉取 24h 行情失败: ... exchangeInfo` | 弱网下 `load_markets()` 超时 | 已改为只调 `/fapi/v1/ticker/24hr`，不再依赖 exchangeInfo，并带 3 次重试；失败告警 10 分钟只推一次 |
 | 飞书返回 `code 19001 token invalid` | Webhook 地址不对或机器人已移除 | 重新复制群机器人 Webhook，用 `python scripts/test_lark.py` 验证 |
 | 所有时间显示比北京时间早 8 小时 | 全链路统一 UTC+0 | 预期行为；需要看北京时间请自行 +8 |
 
@@ -319,3 +309,15 @@ API Key 权限：只开现货交易，禁止开提现；实盘 Key 加 IP 白名
 - 行情：`ohlcv_1m.ts` 来自交易所毫秒时间戳，天然 UTC
 - 通知：飞书卡片时间戳显式标注 `UTC`
 - 报表：`/api/pnl_summary?days=N` 的窗口、`DATE(ts)` 的日分组均按 UTC 自然日
+
+## 附：合约符号写法
+
+ccxt 里 U 本位永续用「基础/计价:结算」三段式，和现货的「基础/计价」不同：
+
+| 想取的标的 | 正确写法 | 错误写法（会落到现货市场） |
+|---|---|---|
+| BTC 永续 | `BTC/USDT:USDT` | `BTC/USDT` |
+| ETH 永续 | `ETH/USDT:USDT` | `ETH/USDT` |
+
+`data_fetcher` 里的 ccxt 客户端带 `options.defaultType='future'`，
+K 线请求会走 `fapi/v1/klines`（合约）而不是 `api/v3/klines`（现货）。
